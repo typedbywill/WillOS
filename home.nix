@@ -84,7 +84,6 @@ in
     yarn
     bun
     moonlight-qt
-    rustdesk-flutter
     scrcpy
     winbox
     socat
