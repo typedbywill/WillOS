@@ -9,6 +9,18 @@
 , glib
 , librsvg
 , libayatana-appindicator
+, libgpg-error
+, e2fsprogs
+, gmp
+, fribidi
+, libdrm
+, mesa
+, libglvnd
+, expat
+, fontconfig
+, freetype
+, harfbuzz
+, zlib
 }:
 
 let
@@ -47,6 +59,19 @@ appimageTools.wrapType2 {
     glib
     librsvg
     libayatana-appindicator
+    libgpg-error
+    e2fsprogs
+    gmp
+    fribidi
+    libdrm
+    mesa
+    libglvnd
+    expat
+    fontconfig
+    freetype
+    harfbuzz
+    zlib
+    stdenv.cc.cc.lib
   ];
 
   extraInstallCommands = ''
@@ -56,7 +81,15 @@ appimageTools.wrapType2 {
     install -m 444 -D ${appimageContents}/BetterKeePass.desktop \
       -t $out/share/applications
 
-    mv $out/bin/betterkeepass $out/bin/betterkeepass-desktop
+    mv $out/bin/betterkeepass $out/bin/.betterkeepass-desktop-unwrapped
+    cat > $out/bin/betterkeepass-desktop <<EOF
+#!${stdenv.shell}
+export GDK_BACKEND="''${GDK_BACKEND:-x11}"
+export WEBKIT_DISABLE_DMABUF_RENDERER="''${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+export WEBKIT_DISABLE_COMPOSITING_MODE="''${WEBKIT_DISABLE_COMPOSITING_MODE:-1}"
+exec "$out/bin/.betterkeepass-desktop-unwrapped" "\$@"
+EOF
+    chmod +x $out/bin/betterkeepass-desktop
 
     substituteInPlace $out/share/applications/BetterKeePass.desktop \
       --replace-fail 'Exec=betterkeepass-desktop' "Exec=$out/bin/betterkeepass-desktop"
