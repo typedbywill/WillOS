@@ -6,6 +6,7 @@ let
   winbox = pkgs.callPackage ./pkgs/winbox.nix {};
   mysql-workbench = pkgs.callPackage ./pkgs/mysql-workbench.nix {};
   lmstudio = pkgs.callPackage ./pkgs/lmstudio.nix {};
+  betterkeepass = pkgs.callPackage ./pkgs/betterkeepass.nix {};
 in
 {
   systemd.user.services.agent-proxy = {
@@ -44,7 +45,7 @@ in
     nwg-displays
     firefox
     google-chrome
-    keepassxc
+    betterkeepass
     vscode
     code-cursor
     syncthing
