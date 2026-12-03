@@ -122,12 +122,28 @@ in
     };
   };
 
-  # Swap comprimido em RAM (zram) com 100% do tamanho da memória RAM
+  # Swap comprimido em RAM (zram) com 50% da RAM + swapfile de emergência em disco (16 GB)
   zramSwap = {
     enable = true;
-    memoryPercent = 100;
+    memoryPercent = 50;
     algorithm = "zstd";
     priority = 10;
+  };
+
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 16 * 1024; # 16 GB
+      priority = 1;
+    }
+  ];
+
+  # Proteção proativa contra travamentos por falta de memória
+  services.earlyoom = {
+    enable = true;
+    freeMemThreshold = 5;
+    freeSwapThreshold = 10;
+    enableNotifications = true;
   };
 
   programs.dconf.enable = true;
@@ -229,8 +245,9 @@ in
   };
 
   # Servidor Ollama para execução local de LLMs com aceleração de hardware (Vulkan)
+  # Desativado no boot para economizar memória; inicie manualmente quando precisar.
   services.ollama = {
-    enable = true;
+    enable = false;
     package = pkgs.ollama-vulkan;
   };
 
