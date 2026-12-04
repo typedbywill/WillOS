@@ -1,9 +1,9 @@
 diff --git a/modules/emptyworkspace/Content.qml b/modules/emptyworkspace/Content.qml
 new file mode 100644
-index 0000000..2e81372
+index 0000000..255d7bb
 --- /dev/null
 +++ b/modules/emptyworkspace/Content.qml
-@@ -0,0 +1,718 @@
+@@ -0,0 +1,701 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -28,6 +28,7 @@ index 0000000..2e81372
 +    required property HyprlandWorkspace workspace
 +    required property ScreenState screenState
 +    required property var recentFiles
++    required property string userName
 +
 +    property int activeDrags: 0
 +    readonly property alias regions: regionsObj
@@ -35,7 +36,6 @@ index 0000000..2e81372
 +    // Wallpapers claros pedem um halo mais forte; escuros quase não precisam.
 +    readonly property real scrimStrength: Math.min(0.75, 0.38 + Colours.wallLuminance * 0.45)
 +
-+    signal dismissed
 +
 +    readonly property var frequentApps: {
 +        const apps = [...Apps.list];
@@ -115,9 +115,6 @@ index 0000000..2e81372
 +        Region {
 +            item: root.wide && root.recentFiles.length > 0 ? rightCol : null
 +        }
-+        Region {
-+            item: closeBtn
-+        }
 +    }
 +
 +    // Escurecimento difuso, sem bordas, só atrás do que tem texto.
@@ -153,8 +150,8 @@ index 0000000..2e81372
 +            strength: root.scrimStrength * 0.9
 +        }
 +        Glow {
-+            target: closeBtn
-+            strength: root.scrimStrength * 0.7
++            target: clock
++            strength: root.scrimStrength * 0.8
 +        }
 +    }
 +
@@ -204,19 +201,11 @@ index 0000000..2e81372
 +
 +            StyledText {
 +                Layout.alignment: Qt.AlignHCenter
-+                text: root.greeting
++                text: root.userName ? `${root.greeting}, ${root.userName}!` : `${root.greeting}!`
 +                font: Tokens.font.clock.size(Tokens.font.headline.medium.pointSize * 2.2).weight(Font.Bold).build()
 +                color: Colours.palette.m3primary
 +            }
 +
-+            StyledText {
-+                Layout.alignment: Qt.AlignHCenter
-+                Layout.topMargin: Tokens.spacing.extraSmall
-+                text: `Workspace ${root.workspace?.name ?? ""} livre — por onde começamos?`
-+                font: Tokens.font.body.builders.large.weight(Font.Medium).build()
-+                color: Colours.palette.m3onSurface
-+                opacity: 0.92
-+            }
 +
 +            RowLayout {
 +                Layout.alignment: Qt.AlignHCenter
@@ -356,37 +345,31 @@ index 0000000..2e81372
 +            }
 +        }
 +
-+        // Canto: ocultar
-+        Item {
-+            id: closeBtn
++        // Canto: hora em destaque, data abaixo
++        ColumnLayout {
++            id: clock
 +
 +            anchors.top: parent.top
 +            anchors.right: parent.right
-+            implicitWidth: closeRow.implicitWidth + Tokens.padding.large * 2
-+            implicitHeight: closeRow.implicitHeight + Tokens.padding.small * 2
++            anchors.rightMargin: Tokens.padding.extraLarge
++            spacing: 0
 +
-+            StateLayer {
-+                radius: Tokens.rounding.full
-+                onClicked: root.dismissed()
++            StyledText {
++                Layout.alignment: Qt.AlignRight
++                text: `${Time.hourStr}:${Time.minuteStr}`
++                font: Tokens.font.clock.size(Tokens.font.headline.medium.pointSize * 3).weight(Font.Bold).build()
++                color: Colours.palette.m3onSurface
 +            }
 +
-+            RowLayout {
-+                id: closeRow
-+
-+                anchors.centerIn: parent
-+                spacing: Tokens.spacing.small
-+
-+                MaterialIcon {
-+                    text: "visibility_off"
-+                    color: Colours.palette.m3onSurface
-+                    font: Tokens.font.icon.small
++            StyledText {
++                Layout.alignment: Qt.AlignRight
++                Layout.topMargin: -Tokens.spacing.small
++                text: {
++                    const d = Time.format("dddd, d 'de' MMMM");
++                    return d.charAt(0).toUpperCase() + d.slice(1);
 +                }
-+
-+                StyledText {
-+                    text: "Ocultar sugestões"
-+                    color: Colours.palette.m3onSurface
-+                    font: Tokens.font.label.small
-+                }
++                font: Tokens.font.clock.size(Tokens.font.title.medium.pointSize).weight(Font.Medium).build()
++                color: Colours.palette.m3primary
 +            }
 +        }
 +
@@ -724,10 +707,10 @@ index 0000000..2e81372
 +}
 diff --git a/modules/emptyworkspace/EmptyWorkspace.qml b/modules/emptyworkspace/EmptyWorkspace.qml
 new file mode 100644
-index 0000000..8902c9d
+index 0000000..4a17445
 --- /dev/null
 +++ b/modules/emptyworkspace/EmptyWorkspace.qml
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,218 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -752,6 +735,8 @@ index 0000000..8902c9d
 +    property var recentFiles: []
 +    property int activeDrags: 0
 +    property var pendingRecent: null
++    // Primeiro nome do campo "nome completo" do usuário; sem ele, o login.
++    property string userName: Quickshell.env("USER") ?? ""
 +
 +    // Só troca o modelo quando o conteúdo muda de fato, e nunca durante um
 +    // arraste (recriar o delegate arrastado no meio do QDrag derruba o shell).
@@ -863,6 +848,19 @@ index 0000000..8902c9d
 +        }
 +    }
 +
++    Process {
++        running: true
++        command: ["sh", "-c", "getent passwd \"$(id -un)\" | cut -d: -f5 | cut -d, -f1"]
++
++        stdout: StdioCollector {
++            onStreamFinished: {
++                const first = text.trim().split(/\s+/)[0] ?? "";
++                if (first)
++                    root.userName = first;
++            }
++        }
++    }
++
 +    IpcHandler {
 +        target: "emptyWorkspace"
 +
@@ -925,7 +923,7 @@ index 0000000..8902c9d
 +                workspace: win.workspace
 +                screenState: win.screenState
 +                recentFiles: root.recentFiles
-+                onDismissed: root.setEnabled(false)
++                userName: root.userName
 +                onActiveDragsChanged: root.activeDrags = activeDrags
 +            }
 +        }
