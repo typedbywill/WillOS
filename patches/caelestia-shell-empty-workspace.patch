@@ -1,9 +1,9 @@
 diff --git a/modules/emptyworkspace/Content.qml b/modules/emptyworkspace/Content.qml
 new file mode 100644
-index 0000000..0ae6732
+index 0000000..0247cfd
 --- /dev/null
 +++ b/modules/emptyworkspace/Content.qml
-@@ -0,0 +1,647 @@
+@@ -0,0 +1,657 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -38,10 +38,19 @@ index 0000000..0ae6732
 +        return [...used, ...rest].slice(0, 6);
 +    }
 +
++    // Guarda só dados simples: segurar o HyprlandToplevel deixaria referências
++    // a objetos já destruídos quando a janela fecha.
 +    readonly property var otherWindows: {
 +        const ws = root.workspace;
-+        return Hypr.toplevels.values.filter(t => t.workspace && t.workspace !== ws && t.workspace.id > 0 && !t.workspace.name.startsWith("special:") && !Hypr.isToplevelIgnored(t)).sort((a, b) => (a.lastIpcObject.focusHistoryID ?? 99) - (b.lastIpcObject.focusHistoryID ?? 99)).slice(0, 4);
++        return Hypr.toplevels.values.filter(t => t && t.workspace && t.workspace !== ws && t.workspace.id > 0 && !t.workspace.name.startsWith("special:") && !Hypr.isToplevelIgnored(t)).sort((a, b) => (a.lastIpcObject.focusHistoryID ?? 99) - (b.lastIpcObject.focusHistoryID ?? 99)).slice(0, 4).map(t => ({
++                    address: root.windowAddress(t.address),
++                    title: t.title || t.lastIpcObject.class || "",
++                    cls: t.lastIpcObject.class ?? "",
++                    wsName: t.workspace?.name ?? "?"
++                }));
 +    }
++
++    property int activeDrags: 0
 +
 +    readonly property string greeting: {
 +        const h = Time.hours;
@@ -52,8 +61,8 @@ index 0000000..0ae6732
 +        return "Boa noite";
 +    }
 +
-+    function windowAddress(t: HyprlandToplevel): string {
-+        const a = t?.address ?? "";
++    function windowAddress(a: string): string {
++        a = a ?? "";
 +        return a.startsWith("0x") ? a : `0x${a}`;
 +    }
 +
@@ -274,18 +283,18 @@ index 0000000..0ae6732
 +                            ListRow {
 +                                id: winRow
 +
-+                                required property HyprlandToplevel modelData
++                                required property var modelData
 +
-+                                title: modelData.title || modelData.lastIpcObject.class || ""
-+                                subtitle: `Workspace ${modelData.workspace?.name ?? "?"} · ${modelData.lastIpcObject.class ?? ""}`
-+                                iconSource: Icons.getAppIcon(modelData.lastIpcObject.class ?? "", "image-missing")
-+                                onClicked: Hypr.dispatch(`focuswindow address:${root.windowAddress(winRow.modelData)}`)
++                                title: modelData.title
++                                subtitle: `Workspace ${modelData.wsName} · ${modelData.cls}`
++                                iconSource: Icons.getAppIcon(modelData.cls, "image-missing")
++                                onClicked: Hypr.dispatch(`focuswindow address:${winRow.modelData.address}`)
 +
 +                                SmallButton {
 +                                    icon: "move_down"
 +                                    onClicked: {
 +                                        if (root.workspace)
-+                                            Hypr.dispatch(`movetoworkspace ${root.workspace.id},address:${root.windowAddress(winRow.modelData)}`);
++                                            Hypr.dispatch(`movetoworkspace ${root.workspace.id},address:${winRow.modelData.address}`);
 +                                    }
 +                                }
 +                            }
@@ -483,6 +492,7 @@ index 0000000..0ae6732
 +            id: dragProxy
 +
 +            Drag.active: rowState.drag.active
++            Drag.onActiveChanged: root.activeDrags += Drag.active ? 1 : -1
 +            Drag.dragType: Drag.Automatic
 +            Drag.supportedActions: Qt.CopyAction
 +            Drag.mimeData: ({
@@ -653,10 +663,10 @@ index 0000000..0ae6732
 +}
 diff --git a/modules/emptyworkspace/EmptyWorkspace.qml b/modules/emptyworkspace/EmptyWorkspace.qml
 new file mode 100644
-index 0000000..30bb869
+index 0000000..2532362
 --- /dev/null
 +++ b/modules/emptyworkspace/EmptyWorkspace.qml
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,271 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -681,6 +691,42 @@ index 0000000..30bb869
 +    property var recentCandidates: []
 +    property var recentFiles: []
 +    property var clipboard: []
++    property int activeDrags: 0
++    property var pendingRecent: null
++    property var pendingClipboard: null
++
++    // Só troca o modelo quando o conteúdo muda de fato, e nunca durante um
++    // arraste (recriar o delegate arrastado no meio do QDrag derruba o shell).
++    function setRecent(list: var): void {
++        if (activeDrags > 0) {
++            pendingRecent = list;
++            return;
++        }
++        if (JSON.stringify(list) !== JSON.stringify(recentFiles))
++            recentFiles = list;
++    }
++
++    function setClipboard(list: var): void {
++        if (activeDrags > 0) {
++            pendingClipboard = list;
++            return;
++        }
++        if (JSON.stringify(list) !== JSON.stringify(clipboard))
++            clipboard = list;
++    }
++
++    onActiveDragsChanged: {
++        if (activeDrags > 0)
++            return;
++        if (pendingRecent !== null) {
++            setRecent(pendingRecent);
++            pendingRecent = null;
++        }
++        if (pendingClipboard !== null) {
++            setClipboard(pendingClipboard);
++            pendingClipboard = null;
++        }
++    }
 +
 +    function setEnabled(value: bool): void {
 +        adapter.enabled = value;
@@ -772,7 +818,7 @@ index 0000000..30bb869
 +        stdout: StdioCollector {
 +            onStreamFinished: {
 +                const present = new Set(text.split("\n").filter(l => l));
-+                root.recentFiles = root.recentCandidates.filter(f => present.has(f.path)).slice(0, 6);
++                root.setRecent(root.recentCandidates.filter(f => present.has(f.path)).slice(0, 6));
 +            }
 +        }
 +    }
@@ -790,7 +836,7 @@ index 0000000..30bb869
 +
 +        stdout: StdioCollector {
 +            onStreamFinished: {
-+                root.clipboard = text.split("\n").filter(l => l.includes("\t")).map(l => {
++                root.setClipboard(text.split("\n").filter(l => l.includes("\t")).map(l => {
 +                    const i = l.indexOf("\t");
 +                    const id = l.slice(0, i);
 +                    const preview = l.slice(i + 1);
@@ -801,7 +847,7 @@ index 0000000..30bb869
 +                        text: bin ? bin[1] : preview.replace(/\s+/g, " ").trim(),
 +                        file: bin ? `file://${root.runtimeDir}/${id}` : ""
 +                    };
-+                });
++                }));
 +            }
 +        }
 +    }
@@ -887,6 +933,7 @@ index 0000000..30bb869
 +                recentFiles: root.recentFiles
 +                clipboard: root.clipboard
 +                onDismissed: root.setEnabled(false)
++                onActiveDragsChanged: root.activeDrags = activeDrags
 +            }
 +        }
 +    }
