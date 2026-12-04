@@ -89,14 +89,8 @@ error_handler() {
     local line_no=$1
     local cmd="$2"
     if [ "$exit_code" -ne 0 ]; then
-        echo -e "\n${C_BORDER}╭─────────────────────────────────────────────────────────────────────────────╮${C_RESET}"
-        echo -e "${C_BORDER}│${C_RESET}  ${C_BOLD}${C_RED}❌ ERRO INESPERADO NA EXECUÇÃO DO SCRIPT${C_RESET}                                   ${C_BORDER}│${C_RESET}"
-        echo -e "${C_BORDER}├─────────────────────────────────────────────────────────────────────────────┤${C_RESET}"
-        echo -e "${C_BORDER}│${C_RESET}  ${C_MUTED}Arquivo :${C_RESET} ${BASH_SOURCE[1]:-$0}"
-        echo -e "${C_BORDER}│${C_RESET}  ${C_MUTED}Linha   :${C_RESET} ${line_no}"
-        echo -e "${C_BORDER}│${C_RESET}  ${C_MUTED}Comando :${C_RESET} ${C_YELLOW}${cmd}${C_RESET}"
-        echo -e "${C_BORDER}│${C_RESET}  ${C_MUTED}Código  :${C_RESET} ${C_RED}${exit_code}${C_RESET}"
-        echo -e "${C_BORDER}╰─────────────────────────────────────────────────────────────────────────────╯\n"
+        echo -e "\n${C_RED}✗ erro inesperado em ${BASH_SOURCE[1]:-$0}:${line_no}${C_RESET}"
+        echo -e "  ${C_MUTED}comando:${C_RESET} ${cmd}  ${C_MUTED}código:${C_RESET} ${exit_code}\n"
     fi
 }
 trap 'error_handler $LINENO "$BASH_COMMAND"' ERR
@@ -135,7 +129,7 @@ send_notify() {
     local title="$2"
     local body="$3"
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send -u "$urgency" -a "WillOS Core Engine" -i "system-software-update" "$title" "$body" 2>/dev/null || true
+        notify-send -u "$urgency" -a "rebuild" -i "system-software-update" "$title" "$body" 2>/dev/null || true
     fi
 }
 

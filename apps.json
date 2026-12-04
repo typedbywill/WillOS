@@ -9,9 +9,13 @@
     "mangohud",
     "pavucontrol",
     "qbittorrent",
+    "steam",
+    "virt-manager",
     "wacli"
   ],
   "user": [
+    "antigravity-hub",
+    "anydesk",
     "appimage-run",
     "betterkeepass",
     "bun",
@@ -30,7 +34,9 @@
     "mysql-workbench",
     "nmap",
     "nodejs",
+    "nwg-displays",
     "pnpm",
+    "proton-vpn",
     "scrcpy",
     "socat",
     "syncthing",
