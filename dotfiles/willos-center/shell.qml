@@ -285,7 +285,9 @@ ShellRoot {
         Component {
             id: apps
 
-            Apps {}
+            Apps {
+                confirm: dialog
+            }
         }
 
         Component {

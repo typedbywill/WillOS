@@ -38,6 +38,17 @@ let
 
   systemPackages = map resolvePackage (lib.attrByPath [ "packages" "system" ] [] s) ++ flakesFor "system";
   userPackages = map resolvePackage (lib.attrByPath [ "packages" "user" ] [] s) ++ flakesFor "user";
+
+  # Caminho no /nix/store de cada app Local, para o Center identificar o que instalou.
+  outPath = drv: builtins.unsafeDiscardStringContext (toString drv.outPath);
+  pkgOutPaths = lib.concatMap (scope: map (n: {
+    name = "pkg:${scope}:${n}";
+    value = outPath (resolvePackage n);
+  }) (lib.attrByPath [ "packages" scope ] [] s)) [ "system" "user" ];
+  flakeOutPaths = map (f: {
+    name = "flake:${f.scope or "user"}:${f.name}";
+    value = outPath (resolveFlake f);
+  }) flakes;
 in
 {
   willos.local = lib.genAttrs localFields (field: fromPath [ "local" field ]);
@@ -49,6 +60,8 @@ in
   willos.sunshine.enable = fromPath [ "sunshine" "enable" ];
 
   services.flatpak.enable = fromPath [ "flatpak" "enable" ];
+
+  willos.apps.outPaths = lib.listToAttrs (pkgOutPaths ++ flakeOutPaths);
 
   environment.systemPackages = lib.mkIf (systemPackages != []) systemPackages;
 

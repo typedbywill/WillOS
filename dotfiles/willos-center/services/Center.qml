@@ -19,6 +19,7 @@ Singleton {
     property var appUpdates: null
     property var timezones: []
     property var apps: []
+    property var base: ({ system: { global: [], disabled: [] }, user: { global: [], disabled: [] } })
     property var flakes: []
     property bool flatpakAvailable: false
     property bool loadingApps: false
@@ -98,6 +99,7 @@ Singleton {
             if (d && !d.error) {
                 machine = d;
                 changes = d.changes;
+                refreshApps(); // a avaliação traz os caminhos que identificam cada app
             }
         });
     }
@@ -113,6 +115,10 @@ Singleton {
         call(["pkg", "list"], d => {
             if (d && !d.error)
                 packages = d;
+        });
+        call(["base", "list"], d => {
+            if (d && !d.error)
+                base = d;
         });
     }
 
@@ -182,6 +188,24 @@ Singleton {
 
     function removePackage(attr: string, scope: string): void {
         call(["pkg", "remove", attr, "--scope", scope], afterQueueChange);
+    }
+
+    // Apps da base. Global: apps.json, vale para todo WillOS (o rebuild faz o push).
+    // Local: remove/reativa só nesta máquina (willos-center.json).
+    function addGlobal(attr: string, scope: string): void {
+        call(["base", "add", attr, "--scope", scope, "--no-check"], d => {
+            afterQueueChange(d);
+            if (d && !d.error)
+                notify(`${attr} entra na base (Global) no próximo rebuild`);
+        });
+    }
+
+    function removeGlobal(attr: string, scope: string, where: string): void {
+        call(["base", where === "global" ? "remove" : "disable", attr, "--scope", scope], afterQueueChange);
+    }
+
+    function enableLocal(attr: string, scope: string): void {
+        call(["base", "enable", attr, "--scope", scope], afterQueueChange);
     }
 
     // Flakes customizados (entram na fila, como os pacotes)

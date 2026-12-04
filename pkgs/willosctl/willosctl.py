@@ -26,6 +26,7 @@ HOME = Path.home()
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "willos"
 CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "willos"
 PENDING_FILE = STATE_DIR / "pending.json"
+GLOBAL_PENDING = STATE_DIR / "pending-global.json"  # apps.json desejado (base pública)
 EFFECTIVE_CACHE = CACHE_DIR / "effective.json"
 PROFILES = Path("/nix/var/nix/profiles")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\r")
@@ -58,6 +59,7 @@ EFFECTIVE_EXPR = """c: {
   autoSync = { inherit (c.willos.autoSync) enable interval randomizedDelay branch action; };
   sunshine = { enable = c.willos.sunshine.enable; };
   flatpak = { enable = c.services.flatpak.enable; };
+  outPaths = c.willos.apps.outPaths;
 }"""
 FLATHUB_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 FLAKE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -191,7 +193,41 @@ def save_desired(desired):
         write_json(PENDING_FILE, desired)
 
 
-def diff_docs(current, desired):
+def global_file():
+    return repo_dir() / "apps.json"
+
+
+def load_global():
+    return read_json(global_file(), {"system": [], "user": []})
+
+
+def load_global_desired():
+    return read_json(GLOBAL_PENDING, load_global())
+
+
+def save_global_desired(desired):
+    if desired == load_global():
+        GLOBAL_PENDING.unlink(missing_ok=True)
+    else:
+        write_json(GLOBAL_PENDING, desired)
+
+
+def scope_label(scope):
+    return "sistema" if scope == "system" else "usuário"
+
+
+def diff_global(current, desired):
+    changes = []
+    for scope in PACKAGE_SCOPES:
+        a, b = set(current.get(scope) or []), set(desired.get(scope) or [])
+        for name in sorted(b - a):
+            changes.append({"key": f"global.{scope}", "label": f"Global: instalar {name}", "op": "add", "package": name, "scope": scope, "where": "global"})
+        for name in sorted(a - b):
+            changes.append({"key": f"global.{scope}", "label": f"Global: remover {name}", "op": "remove", "package": name, "scope": scope, "where": "global"})
+    return changes
+
+
+def diff_docs(current, desired, include_global=True):
     changes = []
     for key, (_, _, label) in FIELDS.items():
         a, b = get_path(current, key), get_path(desired, key)
@@ -201,18 +237,26 @@ def diff_docs(current, desired):
         a = set(get_path(current, f"packages.{scope}") or [])
         b = set(get_path(desired, f"packages.{scope}") or [])
         for name in sorted(b - a):
-            changes.append({"key": f"packages.{scope}", "label": f"Instalar {name}", "op": "add", "package": name, "scope": scope})
+            changes.append({"key": f"packages.{scope}", "label": f"Local: instalar {name}", "op": "add", "package": name, "scope": scope})
         for name in sorted(a - b):
-            changes.append({"key": f"packages.{scope}", "label": f"Remover {name}", "op": "remove", "package": name, "scope": scope})
+            changes.append({"key": f"packages.{scope}", "label": f"Local: remover {name}", "op": "remove", "package": name, "scope": scope})
+        a = set(get_path(current, f"apps.disabled.{scope}") or [])
+        b = set(get_path(desired, f"apps.disabled.{scope}") or [])
+        for name in sorted(b - a):
+            changes.append({"key": f"apps.disabled.{scope}", "label": f"Local: remover {name} (só aqui)", "op": "remove", "package": name, "scope": scope})
+        for name in sorted(a - b):
+            changes.append({"key": f"apps.disabled.{scope}", "label": f"Local: reativar {name}", "op": "add", "package": name, "scope": scope})
     a = {f["name"]: f for f in (current.get("flakes") or [])}
     b = {f["name"]: f for f in (desired.get("flakes") or [])}
     for name in sorted(b.keys() - a.keys()):
-        changes.append({"key": "flakes", "label": f"Instalar flake {name}", "op": "add", "package": name, "scope": b[name].get("scope", "user")})
+        changes.append({"key": "flakes", "label": f"Local: instalar flake {name}", "op": "add", "package": name, "scope": b[name].get("scope", "user")})
     for name in sorted(a.keys() - b.keys()):
-        changes.append({"key": "flakes", "label": f"Remover flake {name}", "op": "remove", "package": name, "scope": a[name].get("scope", "user")})
+        changes.append({"key": "flakes", "label": f"Local: remover flake {name}", "op": "remove", "package": name, "scope": a[name].get("scope", "user")})
     for name in sorted(a.keys() & b.keys()):
         if a[name] != b[name]:
-            changes.append({"key": "flakes", "label": f"Atualizar flake {name}", "op": "update", "package": name, "scope": b[name].get("scope", "user")})
+            changes.append({"key": "flakes", "label": f"Local: atualizar flake {name}", "op": "update", "package": name, "scope": b[name].get("scope", "user")})
+    if include_global:
+        changes += diff_global(load_global(), load_global_desired())
     return changes
 
 
@@ -221,6 +265,7 @@ def cmd_pending(args):
         out({"changes": diff_docs(load_center(), load_desired())})
     elif args.action == "discard":
         PENDING_FILE.unlink(missing_ok=True)
+        GLOBAL_PENDING.unlink(missing_ok=True)
         out({"ok": True, "changes": []})
     elif args.action == "set":
         if not args.key:
@@ -352,6 +397,23 @@ def flatpak_installed():
     return found
 
 
+def store_paths(path):
+    """Todos os /nix/store/<hash>-<nome> pelos quais um link passa até o arquivo real."""
+    found, cur = [], str(path)
+    for _ in range(16):
+        if not os.path.islink(cur):
+            break
+        target = os.readlink(cur)
+        cur = target if os.path.isabs(target) else os.path.join(os.path.dirname(cur), target)
+        m = re.match(r"^(/nix/store/[a-z0-9]{32}-[^/]+)", cur)
+        if m:
+            found.append(m.group(1))
+    m = re.match(r"^(/nix/store/[a-z0-9]{32}-[^/]+)", os.path.realpath(path))
+    if m:
+        found.append(m.group(1))
+    return found
+
+
 def cmd_apps(_args):
     user = os.environ.get("USER") or HOME.name
     dirs = [
@@ -362,19 +424,49 @@ def cmd_apps(_args):
         (Path("/run/current-system/sw/share/applications"), "system"),
     ]
     center, desired = load_center(), load_desired()
+    gcur, gdes = load_global(), load_global_desired()
     flatpaks = flatpak_installed()
-    apps, seen = [], set()
 
-    def managed_nix(store_name, scope):
+    # outPath -> origem, a partir da última avaliação do flake (sem reavaliar aqui).
+    by_path = {}
+    for key, path in (read_json(EFFECTIVE_CACHE, {}).get("value", {}).get("outPaths") or {}).items():
+        kind, scope, ref = key.split(":", 2)
+        by_path.setdefault(path, {"kind": kind, "scope": scope, "ref": ref})
+
+    def heuristic(store_name, scope):
+        """Reserva para quando a avaliação ainda não foi feita: compara nomes."""
+        stem_of = lambda attr: attr.split(".")[-1]
+        for attr in gcur.get(scope) or []:
+            if matches_stem(store_name, stem_of(attr)):
+                return {"kind": "global", "ref": attr, "scope": scope}
+        for attr in get_path(center, f"packages.{scope}") or []:
+            if matches_stem(store_name, stem_of(attr)) or matches_stem(store_name, stem_of(attr) + "-unwrapped"):
+                return {"kind": "pkg", "ref": attr, "scope": scope}
         for f in center.get("flakes") or []:
             if f.get("scope", "user") == scope and matches_stem(store_name, f.get("pname", "")):
                 return {"kind": "flake", "ref": f["name"], "scope": scope}
-        for attr in get_path(center, f"packages.{scope}") or []:
-            last = attr.split(".")[-1]
-            if matches_stem(store_name, last) or matches_stem(store_name, f"{last}-unwrapped"):
-                return {"kind": "pkg", "ref": attr, "scope": scope}
         return None
 
+    def removing(m):
+        """"" se nada muda; "global" ou "local" se a remoção está na fila."""
+        if not m:
+            return ""
+        if m["kind"] == "global":
+            if m["ref"] not in (gdes.get(m["scope"]) or []):
+                return "global"
+            return "local" if m["ref"] in (get_path(desired, f"apps.disabled.{m['scope']}") or []) else ""
+        if m["kind"] == "pkg":
+            return "" if m["ref"] in (get_path(desired, f"packages.{m['scope']}") or []) else "local"
+        if m["kind"] == "flake":
+            return "" if m["ref"] in [x["name"] for x in desired.get("flakes") or []] else "local"
+        return ""
+
+    def entry(app_id, name, comment, source, managed, icon="", pending=False, disabled=False):
+        return {"id": app_id, "name": name, "comment": comment, "icon": icon, "source": source,
+                "managed": managed, "pending": pending, "disabled": disabled,
+                "removing": removing(managed) if not (pending or disabled) else ""}
+
+    apps, seen = [], set()
     for d, source in dirs:
         if not d.is_dir():
             continue
@@ -382,48 +474,96 @@ def cmd_apps(_args):
             app_id = f.name[:-len(".desktop")]
             if app_id in seen:
                 continue
-            entry = parse_desktop(f)
-            if not entry:
+            info = parse_desktop(f)
+            if not info:
                 continue
             seen.add(app_id)
-            real = os.path.realpath(f)
-            store_name = ""
-            m = re.match(r"^/nix/store/[a-z0-9]{32}-([^/]+)", real)
-            if m:
-                store_name = m.group(1)
             managed = None
             if source == "flatpak":
                 inst = flatpaks.get(app_id)
                 if inst:
                     managed = {"kind": "flatpak", "ref": app_id, "scope": inst}
-            elif store_name:
-                managed = managed_nix(store_name, source)
-            apps.append({
-                "id": app_id, "name": entry.get("Name"), "comment": entry.get("Comment", ""),
-                "icon": entry.get("Icon", ""), "categories": entry.get("Categories", ""),
-                "source": source, "store": store_stem(store_name), "managed": managed,
-                "removing": bool(managed and managed["kind"] != "flatpak" and (
-                    (managed["kind"] == "pkg" and managed["ref"] not in (get_path(desired, f"packages.{managed['scope']}") or []))
-                    or (managed["kind"] == "flake" and managed["ref"] not in [x["name"] for x in desired.get("flakes") or []]))),
-                "pending": False,
-            })
+            else:
+                paths = store_paths(f)
+                managed = next((by_path[p] for p in paths if p in by_path), None)
+                if not managed and paths:
+                    store_name = re.sub(r"^/nix/store/[a-z0-9]{32}-", "", paths[-1])
+                    managed = heuristic(store_name, source)
+            apps.append(entry(app_id, info.get("Name"), info.get("Comment", ""), source, managed, icon=info.get("Icon", "")))
 
-    # Itens na fila que ainda não existem no sistema
+    # Na fila e ainda sem atalho no sistema
     for scope in PACKAGE_SCOPES:
+        for attr in sorted(set(gdes.get(scope) or []) - set(gcur.get(scope) or [])):
+            apps.append(entry(f"pending:global:{scope}:{attr}", attr, "Global · entra no próximo rebuild", scope,
+                              {"kind": "global", "ref": attr, "scope": scope}, pending=True))
         for attr in sorted(set(get_path(desired, f"packages.{scope}") or []) - set(get_path(center, f"packages.{scope}") or [])):
-            apps.append({"id": f"pending:{scope}:{attr}", "name": attr, "comment": "Entra no próximo rebuild",
-                         "icon": "", "categories": "", "source": scope, "store": "", "removing": False,
-                         "managed": {"kind": "pkg", "ref": attr, "scope": scope}, "pending": True})
+            apps.append(entry(f"pending:pkg:{scope}:{attr}", attr, "Local · entra no próximo rebuild", scope,
+                              {"kind": "pkg", "ref": attr, "scope": scope}, pending=True))
+        # Já removidos só desta máquina: aparecem para poder reativar
+        for attr in sorted(set(get_path(center, f"apps.disabled.{scope}") or [])):
+            reenable = attr not in (get_path(desired, f"apps.disabled.{scope}") or [])
+            apps.append(entry(f"disabled:{scope}:{attr}", attr,
+                              "Volta no próximo rebuild" if reenable else "Global, mas removido só desta máquina",
+                              scope, {"kind": "global", "ref": attr, "scope": scope}, disabled=True, pending=reenable))
     applied = {f["name"] for f in center.get("flakes") or []}
     for f in desired.get("flakes") or []:
         if f["name"] not in applied:
-            apps.append({"id": f"pending:flake:{f['name']}", "name": f["name"], "comment": f"{f['source']} · entra no próximo rebuild",
-                         "icon": "", "categories": "", "source": f.get("scope", "user"), "store": "", "removing": False,
-                         "managed": {"kind": "flake", "ref": f["name"], "scope": f.get("scope", "user")}, "pending": True})
+            apps.append(entry(f"pending:flake:{f['name']}", f["name"], f"{f['source']} · entra no próximo rebuild",
+                              f.get("scope", "user"), {"kind": "flake", "ref": f["name"], "scope": f.get("scope", "user")}, pending=True))
 
-    apps.sort(key=lambda a: (not a["pending"], a["name"].lower()))
+    apps.sort(key=lambda a: (not (a["pending"] or a["disabled"]), a["name"].lower()))
     out({"apps": apps, "flakes": [dict(f, pending=f["name"] not in applied) for f in desired.get("flakes") or []],
          "flatpak": {"available": bool(shutil.which("flatpak"))}})
+
+
+# ---------------------------------------------------------------- base (Global / Local)
+
+def cmd_base(args):
+    """Apps da base pública. Global edita apps.json (vale para todo WillOS);
+    Local só desativa/reativa nesta máquina (willos-center.json)."""
+    if args.action == "list":
+        gdes, desired = load_global_desired(), load_desired()
+        out({scope: {"global": gdes.get(scope) or [],
+                     "disabled": get_path(desired, f"apps.disabled.{scope}") or []}
+             for scope in PACKAGE_SCOPES})
+        return
+    if not args.names:
+        raise Fail("Informe ao menos um app")
+    for name in args.names:
+        if not ATTR_RE.match(name):
+            raise Fail(f"Nome inválido: {name}")
+
+    if args.action in ("add", "remove"):
+        gdes = load_global_desired()
+        names = list(gdes.get(args.scope) or [])
+        for name in args.names:
+            if args.action == "add":
+                if not args.no_check:
+                    check_package_exists(name)
+                if name not in names:
+                    names.append(name)
+            elif name in names:
+                names.remove(name)
+        gdes[args.scope] = sorted(names)
+        save_global_desired(gdes)
+        desired = load_desired()
+    else:
+        desired = load_desired()
+        key = f"apps.disabled.{args.scope}"
+        names = list(get_path(desired, key) or [])
+        for name in args.names:
+            if args.action == "disable":
+                if name not in (load_global_desired().get(args.scope) or []):
+                    raise Fail(f"'{name}' não é um app Global.")
+                if name not in names:
+                    names.append(name)
+            elif name in names:
+                names.remove(name)
+        set_path(desired, key, sorted(names) or None)
+        if not get_path(desired, "apps"):
+            desired.pop("apps", None)
+        save_desired(desired)
+    out({"ok": True, "changes": diff_docs(load_center(), desired)})
 
 
 # ---------------------------------------------------------------- flakes customizados
@@ -571,7 +711,7 @@ def effective(refresh=False):
     """Valores efetivos avaliados no flake (lento: usa cache)."""
     repo = repo_dir()
     stamp = []
-    for name in ("local-config.nix", "willos-center.json", "flake.lock", "flake.nix"):
+    for name in ("local-config.nix", "willos-center.json", "apps.json", "flake.lock", "flake.nix"):
         f = repo / name
         stamp.append(f.stat().st_mtime if f.exists() else 0)
     cache = read_json(EFFECTIVE_CACHE, {})
@@ -738,8 +878,12 @@ def cmd_apply(args):
     target = center_file()
     backup = target.with_name("willos-center.json.bak")
     center, desired = load_center(), load_desired()
-    changes = diff_docs(center, desired)
+    changes = diff_docs(center, desired, include_global=False)
     had_file = target.exists()
+    gtarget = global_file()
+    gbackup = gtarget.with_name("apps.json.bak")
+    gchanges = diff_global(load_global(), load_global_desired())
+    gdesired = load_global_desired()
 
     if changes:
         if had_file:
@@ -748,6 +892,12 @@ def cmd_apply(args):
             write_json(target, desired)
         else:
             target.unlink(missing_ok=True)
+    if gchanges:
+        # apps.json é público: o rebuild faz o commit e o push para as outras máquinas.
+        shutil.copy2(gtarget, gbackup)
+        gdesired.setdefault("_sobre", load_global().get("_sobre", ""))
+        write_json(gtarget, gdesired)
+    changes = changes + gchanges
     out({"type": "phase", "phase": "start", "title": f"{len(changes)} mudança(s) a aplicar"})
 
     cmd = ["bash", str(repo / "scripts/rebuild.sh"), "--gui", "--yes", "--no-app-update-check"]
@@ -762,15 +912,19 @@ def cmd_apply(args):
 
     if code == 0:
         PENDING_FILE.unlink(missing_ok=True)
+        GLOBAL_PENDING.unlink(missing_ok=True)
         backup.unlink(missing_ok=True)
+        gbackup.unlink(missing_ok=True)
         EFFECTIVE_CACHE.unlink(missing_ok=True)
         out({"type": "result", "ok": True, "generation": current_generation()})
     else:
         if changes:
-            if had_file:
+            if had_file and backup.exists():
                 os.replace(backup, target)
-            else:
+            elif not had_file:
                 target.unlink(missing_ok=True)
+        if gchanges and gbackup.exists():
+            os.replace(gbackup, gtarget)
         out({"type": "result", "ok": False, "code": code, "cancelled": CANCELLED,
              "message": "Cancelado. As mudanças continuam na fila." if CANCELLED else
              "O rebuild falhou; as mudanças continuam na fila. Veja o log acima (completo em /tmp/willos-rebuild.log)."})
@@ -849,6 +1003,13 @@ def main():
     s.set_defaults(fn=cmd_pkg)
 
     sub.add_parser("apps", help="aplicativos instalados (.desktop) e flakes").set_defaults(fn=cmd_apps)
+
+    s = sub.add_parser("base", help="apps Global (apps.json) e desativação Local")
+    s.add_argument("action", choices=["list", "add", "remove", "disable", "enable"])
+    s.add_argument("names", nargs="*")
+    s.add_argument("--scope", choices=PACKAGE_SCOPES, default="user")
+    s.add_argument("--no-check", action="store_true", help="não verifica se o pacote existe")
+    s.set_defaults(fn=cmd_base)
 
     s = sub.add_parser("flake", help="flakes customizados desta máquina")
     s.add_argument("action", choices=["inspect", "add", "remove", "update"])

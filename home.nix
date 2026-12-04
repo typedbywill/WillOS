@@ -1,13 +1,5 @@
 { config, pkgs, lib, inputs, localSettings, ... }:
 
-let
-  chatgpt = pkgs.callPackage ./pkgs/chatgpt.nix {};
-  grok-bot = pkgs.callPackage ./pkgs/grok-bot.nix {};
-  winbox = pkgs.callPackage ./pkgs/winbox.nix {};
-  mysql-workbench = pkgs.callPackage ./pkgs/mysql-workbench.nix {};
-  lmstudio = pkgs.callPackage ./pkgs/lmstudio.nix {};
-  betterkeepass = pkgs.callPackage ./pkgs/betterkeepass.nix {};
-in
 {
   systemd.user.services.agent-proxy = {
     Unit = {
@@ -37,33 +29,16 @@ in
   home.homeDirectory = localSettings.homeDirectory;
   home.stateVersion = "26.05";
 
-  # Pacotes específicos do usuário
+  # Núcleo do usuário (temas, integração KDE, utilitários do desktop).
+  # Apps comuns ficam em apps.json (Global), editável pelo WillOS Center.
   home.packages = with pkgs; [
-    chatgpt
-    grok-bot
-    mission-center
     nwg-displays
-    firefox
-    google-chrome
-    betterkeepass
-    vscode
-    code-cursor
-    syncthing
-    lmstudio
-    appimage-run
-    zapzap
-    telegram-desktop
     papirus-icon-theme
     papirus-folders
     kora-icon-theme
     whitesur-icon-theme
-    libreoffice-stable
     hunspell
     hunspellDicts.pt_BR
-    mysql-workbench
-    mongodb-compass
-    postman
-    kdePackages.dolphin
     kdePackages.breeze
     kdePackages.breeze-icons
     kdePackages.qqc2-desktop-style
@@ -73,21 +48,8 @@ in
     kdePackages.kio-admin
     kdePackages.kdegraphics-thumbnailers
     kdePackages.ffmpegthumbs
-    kdePackages.ark
-    kdePackages.gwenview
-    kdePackages.okular
-    mpv
     adw-gtk3
     libnotify
-    nmap
-    nodejs
-    pnpm
-    yarn
-    bun
-    moonlight-qt
-    scrcpy
-    winbox
-    socat
     (pkgs.writeShellScriptBin "agent-proxy-server" ''
       if [ -f "$HOME/Documents/projetos/pessoal/agent-proxy/src/server.js" ]; then
         exec ${pkgs.nodejs}/bin/node "$HOME/Documents/projetos/pessoal/agent-proxy/src/server.js" "$@"

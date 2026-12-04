@@ -2,7 +2,6 @@
 
 let
   local = config.willos.local;
-  wacli = pkgs.callPackage ./pkgs/wacli.nix {};
   willosctl = pkgs.callPackage ./pkgs/willosctl {};
   willosCenter = pkgs.callPackage ./pkgs/willos-center {
     inherit willosctl;
@@ -16,6 +15,7 @@ in
     ./modules/auto-sync.nix
     ./modules/sunshine.nix
     ./modules/willos-center.nix
+    ./modules/apps.nix
   ];
 
   boot.loader.systemd-boot.enable = true;
@@ -293,26 +293,21 @@ in
     defaultSession = "hyprland-uwsm";
   };
 
+  # Núcleo do sistema. Apps comuns ficam em apps.json (Global), editável pelo WillOS Center.
   environment.systemPackages = with pkgs; [
-    wacli
     hyprpolkitagent
-    mangohud
     gitFull
-    gh
     libsecret
     wget
     curl
     efibootmgr
-    docker-compose
     kitty
     fish
-    fastfetch
     wl-clipboard
     fuzzel
     grim
     slurp
     satty
-    pavucontrol
     brightnessctl
     ddcutil
     playerctl
@@ -321,14 +316,10 @@ in
     nerd-fonts.caskaydia-cove
     bibata-cursors
     sddm-astronaut
-    cloudflared
-    android-tools
-    virt-viewer
     spice
     spice-gtk
     spice-protocol
     virtio-win
-    qbittorrent
     (inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
       patches = (old.patches or []) ++ [
         ./patches/caelestia-shell-mru.patch

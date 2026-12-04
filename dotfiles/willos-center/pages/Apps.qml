@@ -10,6 +10,15 @@ Item {
     id: root
 
     property string view: "installed"
+    property var confirm
+
+    // Flatpak sai na hora (pede confirmação); nix/flake sai no próximo rebuild.
+    function uninstall(managed: var, name: string): void {
+        if (managed?.kind === "flatpak")
+            confirm.open(`Desinstalar ${name}?`, "O aplicativo é removido agora da sua conta. Os dados em ~/.var/app continuam lá, caso você reinstale.", "Desinstalar", true, () => Center.flatpakUninstall(managed.ref));
+        else
+            Center.removeApp(managed);
+    }
 
     readonly property var flatpakField: Center.machine?.fields?.find(f => f.key === "flatpak.enable") ?? null
     readonly property bool flatpakQueued: flatpakField?.desired === true && !Center.flatpakAvailable
@@ -103,7 +112,7 @@ Item {
                     size: 12
                     wrapMode: Text.WordWrap
                     text: Center.loadingApps && !Center.apps.length ? "Carregando…"
-                        : `${installedCard.items.length} aplicativo(s). Os da base vêm de configuration.nix / home.nix e só saem por lá.`
+                        : `${installedCard.items.length} aplicativo(s). Os marcados com cadeado são da base pública (configuration.nix / home.nix) e valem para todo WillOS; os do Center podem ser removidos aqui.`
                 }
 
                 ListView {
@@ -147,13 +156,24 @@ Item {
                             onClicked: Center.launchApp(appItem.modelData.id)
                         }
 
-                        IconButton {
+                        Button {
                             visible: !!appItem.modelData?.managed && !appItem.modelData?.removing
                             enabled: !Center.jobRunning
-                            icon: "delete"
-                            tint: Theme.error
-                            tooltip: appItem.modelData?.managed?.kind === "flatpak" ? "Desinstalar agora" : "Remover no próximo rebuild"
-                            onClicked: Center.removeApp(appItem.modelData.managed)
+                            kind: "danger"
+                            text: appItem.modelData?.pending ? "Cancelar" : appItem.modelData?.managed?.kind === "flatpak" ? "Desinstalar" : "Remover"
+                            icon: appItem.modelData?.pending ? "close" : "delete"
+                            onClicked: root.uninstall(appItem.modelData.managed, appItem.modelData.name)
+                        }
+
+                        // Apps da base (ou Flatpak do sistema) não saem pelo Center.
+                        Icon {
+                            visible: !appItem.modelData?.managed
+                            Layout.preferredWidth: 40
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "lock"
+                            size: 18
+                            color: Theme.fgMuted
+                            opacity: 0.6
                         }
                     }
                 }
@@ -335,6 +355,16 @@ Item {
                             text: storeRow.where === "system" ? "no sistema" : storeRow.isNix ? "no usuário" : "instalado"
                             icon: "check"
                             tint: Theme.success
+                        }
+
+                        Button {
+                            visible: storeRow.where !== "" && (storeRow.isNix || storeRow.where === "user")
+                            enabled: storeRow.isNix || !Center.jobRunning
+                            kind: "danger"
+                            text: storeRow.isNix ? "Remover" : "Desinstalar"
+                            icon: "delete"
+                            onClicked: storeRow.isNix ? Center.removePackage(storeRow.modelData.attr, storeRow.where)
+                                : root.uninstall({ kind: "flatpak", ref: storeRow.modelData.id }, storeRow.modelData.name)
                         }
 
                         Button {

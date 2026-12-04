@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import qs.services
 
-// Diálogo modal simples. Use open(título, texto, rótulo, perigoso, callback).
+// Diálogo modal simples. Use open(título, texto, rótulo, perigoso, callback),
+// ou choose(título, texto, rótuloA, callbackA, rótuloB, callbackB) para duas opções.
 Rectangle {
     id: root
 
@@ -11,6 +12,8 @@ Rectangle {
     property string confirmText: "Confirmar"
     property bool danger: false
     property var onConfirm: null
+    property string altText
+    property var onAlt: null
 
     function open(t: string, m: string, c: string, d: bool, cb: var): void {
         title = t;
@@ -18,7 +21,15 @@ Rectangle {
         confirmText = c;
         danger = d;
         onConfirm = cb;
+        altText = "";
+        onAlt = null;
         visible = true;
+    }
+
+    function choose(t: string, m: string, a: string, acb: var, b: string, bcb: var): void {
+        open(t, m, a, true, acb);
+        altText = b;
+        onAlt = bcb;
     }
 
     visible: false
@@ -77,6 +88,17 @@ Rectangle {
                 kind: "text"
                 text: "Cancelar"
                 onClicked: root.visible = false
+            }
+
+            Button {
+                visible: root.altText !== ""
+                kind: "tonal"
+                text: root.altText
+                onClicked: {
+                    root.visible = false;
+                    if (root.onAlt)
+                        root.onAlt();
+                }
             }
 
             Button {
