@@ -35,6 +35,32 @@ C_BRIGHT_BLUE="\033[94m"
 C_BRIGHT_CYAN="\033[96m"
 C_BRIGHT_WHITE="\033[97m"
 
+# ------------------------------------------------------------------------------
+# 🖥️ MODO GUI (WillOS Center)
+# ------------------------------------------------------------------------------
+# Com --gui a saída vira texto puro linha a linha, com marcadores de fase
+# "::willos-phase::<id> <título>" que o willosctl converte em eventos JSON.
+# O sudo passa a usar o askpass gráfico (SUDO_ASKPASS) em vez do terminal.
+WILLOS_GUI=false
+for willos_arg in "$@"; do
+    [ "$willos_arg" = "--gui" ] && WILLOS_GUI=true
+done
+unset willos_arg
+if [ "$WILLOS_GUI" = true ]; then
+    for willos_color in C_RESET C_BOLD C_DIM C_ITALIC C_UNDERLINE C_BLACK C_RED C_GREEN C_YELLOW \
+        C_BLUE C_MAGENTA C_CYAN C_WHITE C_MUTED C_BORDER C_BRIGHT_RED C_BRIGHT_GREEN \
+        C_BRIGHT_YELLOW C_BRIGHT_BLUE C_BRIGHT_CYAN C_BRIGHT_WHITE; do
+        printf -v "$willos_color" '%s' ""
+    done
+    unset willos_color
+    sudo() { command sudo -A "$@"; }
+fi
+
+gui_phase() {
+    [ "$WILLOS_GUI" = true ] && echo "::willos-phase::$1 $2"
+    return 0
+}
+
 if [ -z "$REPO_DIR" ]; then
     SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)"
     if [ -n "${WILLOS_REPO:-}" ] && [ -f "$WILLOS_REPO/flake.nix" ]; then
@@ -154,6 +180,7 @@ print_step_header() {
     local step_total="$2"
     local icon="$3"
     local title="$4"
+    gui_phase "step${step_num}" "${title}"
     echo -e "${C_BORDER}╭─[ ${C_BOLD}${C_CYAN}${step_num}/${step_total}${C_RESET}${C_BORDER} ] ${C_RESET}${icon}  ${C_BOLD}${C_CYAN}${title}${C_RESET}"
 }
 
@@ -181,6 +208,11 @@ run_with_dynamic_hud() {
     local default_status="$2"
     shift 2
     local cmd=("$@")
+
+    if [ "$WILLOS_GUI" = true ]; then
+        run_streaming_for_gui "$title" "${cmd[@]}"
+        return $?
+    fi
 
     local frames=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
     local spin_colors=("$C_CYAN" "$C_BLUE" "$C_WHITE" "$C_GREEN")
@@ -314,6 +346,27 @@ run_with_dynamic_hud() {
         rm -f "$logfile"
         return "$exit_code"
     fi
+}
+
+# Versão sem HUD para o WillOS Center: repassa cada linha em tempo real.
+# O comando roda na shell atual (sem pipe) para reaproveitar o token do sudo.
+run_streaming_for_gui() {
+    local title="$1"
+    shift
+    local logfile
+    logfile=$(mktemp /tmp/rebuild_task.XXXXXX)
+    gui_phase "task" "$title"
+    local exit_code=0
+    "$@" > >(tee "$logfile") 2>&1 || exit_code=$?
+    wait 2>/dev/null || true
+    if [ "$exit_code" -eq 0 ]; then
+        echo "✔ ${title}: concluído"
+    else
+        cp "$logfile" /tmp/willos-rebuild.log 2>/dev/null || true
+        echo "✖ ${title}: falhou (código ${exit_code}). Log completo: /tmp/willos-rebuild.log"
+    fi
+    rm -f "$logfile"
+    return "$exit_code"
 }
 
 # ------------------------------------------------------------------------------
@@ -500,14 +553,14 @@ EOF
     fi
 
     # Garante que os arquivos locais permaneçam fora do índice Git
-    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix >/dev/null 2>&1 || true
+    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 }
 
 # Interrompe o rebuild se a fronteira entre base pública e dados locais tiver
 # sido removida. Arquivo ignorado não basta se ele já estiver rastreado.
 assert_local_files_are_private() {
     local local_path
-    for local_path in hardware-configuration.nix local-config.nix; do
+    for local_path in hardware-configuration.nix local-config.nix willos-center.json; do
         if ! git -C "$REPO_DIR" check-ignore -q -- "$local_path"; then
             echo -e "${C_RED}✖ Proteção Git ausente para ${local_path}.${C_RESET}" >&2
             echo -e "${C_YELLOW}O rebuild foi interrompido para não sincronizar dados desta máquina.${C_RESET}" >&2
@@ -880,6 +933,7 @@ print_help() {
     echo -e "  ${C_GREEN}-y, --yes${C_RESET}              Pula a confirmação interativa de segurança pré-rebuild"
     echo -e "  ${C_GREEN}--dry-run, --info${C_RESET}      Apenas audita configuração local, discos e atualizações sem aplicar nada"
     echo -e "  ${C_GREEN}--no-app-update-check${C_RESET}  Desativa a consulta de atualizações individuais de apps"
+    echo -e "  ${C_GREEN}--gui${C_RESET}                  Saída para o WillOS Center (texto puro, fases, sudo via askpass)"
     echo ""
     echo -e "${C_BOLD}${C_YELLOW}OPÇÕES DE COMPILAÇÃO & ATUALIZAÇÃO:${C_RESET}"
     echo -e "  ${C_GREEN}-u, --upgrade${C_RESET}          Atualiza todos os inputs do Flake (nix flake update) antes do rebuild"
@@ -950,6 +1004,10 @@ main() {
                 ;;
             --no-app-update-check)
                 check_app_updates=false
+                ;;
+            --gui)
+                # Tratado no início do script (WILLOS_GUI); implica --yes.
+                auto_confirm=true
                 ;;
             -H|--host|--host=*|--profile|--profile=*)
                 echo -e "${C_RED}✖ WillOS não usa perfis por máquina.${C_RESET}" >&2
@@ -1028,7 +1086,14 @@ main() {
     old_gen_num=$(readlink /nix/var/nix/profiles/system 2>/dev/null | grep -o 'system-[0-9]\+-link' | grep -o '[0-9]\+' || echo "1")
 
     # Validação antecipada do SUDO para que a senha não interrompa as animações
-    if ! sudo -n true 2>/dev/null; then
+    if [ "$WILLOS_GUI" = true ] && ! sudo -n true 2>/dev/null; then
+        if [ -z "${SUDO_ASKPASS:-}" ]; then
+            echo "✖ Modo --gui sem SUDO_ASKPASS: não há como pedir a senha de administrador." >&2
+            exit 1
+        fi
+        gui_phase "auth" "Autenticação de administrador"
+        sudo -v || { echo "✖ Autenticação cancelada." >&2; exit 1; }
+    elif ! sudo -n true 2>/dev/null; then
         echo -e "${C_BORDER}╭─[ ${C_CYAN}🔐${C_BORDER} ] ${C_BOLD}${C_CYAN}Autenticação de Segurança${C_RESET}"
         echo -e "${C_BORDER}│  ${C_YELLOW}🔑 Por favor, informe sua senha de administrador para iniciar o Rebuild:${C_RESET}"
         sudo -v
@@ -1045,7 +1110,7 @@ main() {
     print_step_header "1" "$total_steps" "🌐" "Sincronização & Auditoria de Repositório Git"
 
     # Isola arquivos locais antes de sincronizar com a nuvem
-    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix >/dev/null 2>&1 || true
+    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 
     if [ "$skip_pull" = true ]; then
         print_substep "⏩" "${C_YELLOW}Modo rápido:${C_RESET} Sincronização remota ignorada."
@@ -1125,7 +1190,7 @@ main() {
 
     # Indexa alterações do repositório (incluindo flake.lock atualizado) mantendo arquivos locais ignorados
     run_with_dynamic_hud "Indexação de Arquivos para o Flake" "Adicionando alterações ao índice Git..." git -C "$REPO_DIR" add -A
-    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix >/dev/null 2>&1 || true
+    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 
     print_step_done "Flake indexado e pronto para compilação."
 
@@ -1182,7 +1247,20 @@ main() {
         if [ -f "$persistent_log" ] && grep -qiE "narHash mismatch|hash mismatch.*(devimages|apple)|devimages-cdn\.apple\.com|apple-fonts" "$persistent_log" 2>/dev/null; then
             print_substep "🔄" "${C_YELLOW}Detectada discrepância de narHash em imagens/fontes da Apple (devimages).${C_RESET}"
             print_substep "🛠️" "Sincronizando e atualizando hashes dos inputs de fontes da Apple no Flake..."
-            if nix flake update apple-fonts --flake "$REPO_DIR" >/dev/null 2>&1 || nix flake lock --update-input apple-fonts "$REPO_DIR" >/dev/null 2>&1; then
+            # O hash quebrado fica nos inputs aninhados (apple-fonts/sf-pro etc.,
+            # arquivos .dmg que a Apple troca sem mudar a URL); atualizar só o
+            # apple-fonts reaproveita o lock antigo dele e não resolve.
+            local apple_inputs=()
+            local apple_input
+            if command -v jq >/dev/null 2>&1; then
+                while IFS= read -r apple_input; do
+                    [ -n "$apple_input" ] && apple_inputs+=("apple-fonts/$apple_input")
+                done < <(jq -r '.nodes as $n | $n["apple-fonts"].inputs // {} | to_entries[]
+                    | select((.value | type) == "string" and $n[.value].locked.type == "file") | .key' \
+                    "$REPO_DIR/flake.lock" 2>/dev/null)
+            fi
+            [ ${#apple_inputs[@]} -gt 0 ] || apple_inputs=("apple-fonts/sf-pro" "apple-fonts/sf-mono")
+            if nix flake update "${apple_inputs[@]}" --flake "$REPO_DIR" >/dev/null 2>&1 || nix flake update apple-fonts --flake "$REPO_DIR" >/dev/null 2>&1; then
                 run_git -C "$REPO_DIR" add flake.lock >/dev/null 2>&1 || true
                 print_substep "✔" "${C_GREEN}Hashes da Apple dev images atualizados com sucesso no flake.lock. Retentando rebuild...${C_RESET}"
                 if run_with_dynamic_hud "Motor de Rebuild do WillOS (Recuperação Apple)" "Recompilando sistema após atualização dos hashes..." sudo FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
@@ -1355,7 +1433,7 @@ main() {
     git -C "$REPO_DIR" add -A
 
     # Garante que arquivos locais e específicos da máquina nunca sejam incluídos no commit
-    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix >/dev/null 2>&1 || true
+    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 
     # Se houver alterações staged reais para commit
     if ! git -C "$REPO_DIR" diff --staged --quiet; then
@@ -1375,7 +1453,7 @@ main() {
     fi
 
     # Garante que os arquivos locais permaneçam fora do Git
-    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix >/dev/null 2>&1 || true
+    git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 
     # Envio com HUD dinâmico
     if [ "$skip_push" = true ]; then

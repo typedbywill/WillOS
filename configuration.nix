@@ -3,6 +3,11 @@
 let
   local = config.willos.local;
   wacli = pkgs.callPackage ./pkgs/wacli.nix {};
+  willosctl = pkgs.callPackage ./pkgs/willosctl {};
+  willosCenter = pkgs.callPackage ./pkgs/willos-center {
+    inherit willosctl;
+    quickshell = inputs.quickshell.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  };
 in
 {
   imports = [
@@ -10,6 +15,7 @@ in
     ./modules/gpu.nix
     ./modules/auto-sync.nix
     ./modules/sunshine.nix
+    ./modules/willos-center.nix
   ];
 
   boot.loader.systemd-boot.enable = true;
@@ -334,6 +340,9 @@ in
     # Os atalhos Super+L e Super+Space usam o executável `caelestia`.
     # `with-cli` fornece o shell, mas não instala esse cliente de controle.
     inputs.caelestia-cli.packages.${pkgs.stdenv.hostPlatform.system}.default
+    # WillOS Center: central de controle nativa (Super+I) e seu backend.
+    willosCenter
+    willosctl
     (pkgs.writeShellScriptBin "rebuild" ''
       for p in "$WILLOS_REPO/scripts/rebuild.sh" "$HOME/willos/scripts/rebuild.sh" "$HOME/WillOS/scripts/rebuild.sh" "$HOME/.config/scripts/rebuild.sh"; do
         if [ -f "$p" ]; then

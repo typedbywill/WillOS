@@ -37,7 +37,8 @@
 
   outputs = { nixpkgs, home-manager, ... }@inputs:
   let
-    resolveLocalModule = name:
+    # Procura um arquivo local (ignorado pelo Git) e devolve o caminho, ou null.
+    resolveLocalFile = name:
       let
         pwdPath = if builtins.getEnv "PWD" != "" then (/. + (builtins.getEnv "PWD") + "/${name}") else null;
         flakeDirPath = if builtins.getEnv "FLAKE_DIR" != "" then (/. + (builtins.getEnv "FLAKE_DIR") + "/${name}") else null;
@@ -47,10 +48,19 @@
         else if pwdPath != null && builtins.pathExists pwdPath then pwdPath
         else if flakeDirPath != null && builtins.pathExists flakeDirPath then flakeDirPath
         else if builtins.pathExists etcPath then etcPath
-        else {};
+        else null;
+
+    resolveLocalModule = name:
+      let path = resolveLocalFile name;
+      in if path != null then path else {};
+
+    # Preferências gravadas pelo WillOS Center (arquivo local, opcional).
+    willosCenterSettings =
+      let path = resolveLocalFile "willos-center.json";
+      in if path != null then builtins.fromJSON (builtins.readFile path) else {};
 
     mkWillOS = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit inputs; };
+      specialArgs = { inherit inputs willosCenterSettings; };
       modules = [
         ./configuration.nix
         (resolveLocalModule "hardware-configuration.nix")

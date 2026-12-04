@@ -21,6 +21,7 @@ Esta é a **Camada Base Pública** do sistema. Ela foi projetada como uma **plat
 - **O que fica LOCALMENTE e nunca é sincronizado pelo Git**:
   - `hardware-configuration.nix` *(ignorado no Git)*: Gerado pelo `nixos-generate-config` na própria máquina com os UUIDs das partições e módulos de boot daquela placa-mãe.
   - `local-config.nix` *(ignorado no Git)*: Hostname, GPU, usuário, nome/e-mail do Git, diretórios home/repositório, locale, fuso horário, teclado, monitores, workspaces e demais opções particulares desta instalação (veja `local-config.example.nix`).
+  - `willos-center.json` *(ignorado no Git, opcional)*: Preferências gravadas pelo **WillOS Center**. Vence o `local-config.nix` (prioridade 90) e some quando todos os campos voltam ao padrão.
   - `~/.config/hypr/monitors.conf`: Configuração editável de monitores, inicializada uma única vez a partir de `local-config.nix`. Abra **Monitores** (`nwg-displays`) no menu para ajustar e salvar posição, resolução, escala e orientação das telas. Os próximos rebuilds preservam esse arquivo e os ajustes salvos pelo aplicativo.
 
 As regras são intencionais:
@@ -28,7 +29,7 @@ As regras são intencionais:
 1. Não existem diretórios, módulos ou outputs por computador.
 2. O template público contém apenas valores genéricos; nunca edite o template com dados reais.
 3. O `rebuild` usa sempre `.#willos` e recusa `--host` e `--profile`.
-4. O `rebuild` é interrompido se os dois arquivos locais deixarem de estar ignorados ou aparecerem no índice do Git.
+4. O `rebuild` é interrompido se os arquivos locais (`hardware-configuration.nix`, `local-config.nix`, `willos-center.json`) deixarem de estar ignorados ou aparecerem no índice do Git.
 
 > [!WARNING]
 > Ignorar um arquivo no Git impede a sincronização, mas não transforma segredos em opções Nix seguras: valores usados durante o build podem aparecer na Nix Store. Senhas, tokens e chaves devem ficar fora deste repositório e fora das expressões Nix, em um gerenciador de segredos apropriado.
@@ -47,6 +48,7 @@ As regras são intencionais:
 │
 ├── hardware-configuration.nix # [Local / .gitignore] Gerado automaticamente no hardware local
 ├── local-config.nix           # [Local / .gitignore] Identidade, preferências e hardware
+├── willos-center.json         # [Local / .gitignore] Ajustes feitos pelo WillOS Center
 │
 ├── scripts/
 │   ├── setup.sh               # Instalador universal e autônomo
@@ -56,12 +58,17 @@ As regras são intencionais:
 │   ├── local-settings.nix     # Contrato genérico das opções locais
 │   ├── gpu.nix                # Gerenciador dinâmico de drivers gráficos (Intel / AMD / Nvidia)
 │   ├── auto-sync.nix          # Sincronização e rebuild automáticos
-│   └── sunshine.nix           # Servidor opcional de streaming Sunshine
+│   ├── sunshine.nix           # Servidor opcional de streaming Sunshine
+│   └── willos-center.nix      # Aplica o willos-center.json (campos, GPU, serviços, pacotes)
+├── pkgs/
+│   ├── willosctl/             # Backend JSON do WillOS Center (fila, rebuild, gerações, pacotes)
+│   └── willos-center/         # Empacota a interface, o lançador e o askpass gráfico
 └── dotfiles/                  # Arquivos de configuração dos utilitários
     ├── hypr/
     │   ├── hyprland.conf      # Configuração do compositor Hyprland
     │   ├── scheme/            # Esquema de cores e tema
     │   └── scripts/           # Scripts de display virtual automático e workspaces por monitor
+    ├── willos-center/         # Interface QML (Quickshell) da central de controle
     ├── kitty/                 # Emulador de terminal Kitty
     ├── caelestia/             # Shell Caelestia, CLI e scripts de integração com KDE
     ├── fish/                  # Shell Fish e aliases
@@ -71,6 +78,34 @@ As regras são intencionais:
     ├── dolphin/               # Configurações do gerenciador de arquivos Dolphin
     └── htop/                  # Gerenciador de processos
 ```
+
+---
+
+## 🎛️ WillOS Center
+
+Central de controle nativa, feita em Quickshell com o mesmo tema Material You do Caelestia. Abra com **Super + I** ou pelo menu (**WillOS Center**).
+
+| Página | O que faz |
+|---|---|
+| **Início** | Host, geração, estado do Git e do auto-sync, idade dos inputs do flake (com atualização) e updates dos apps de `pkgs/`. |
+| **Sistema** | Rebuild (*ativar agora*, *só testar* ou *no próximo boot*) com log ao vivo, e a lista de gerações com **Restaurar** (rollback via polkit). |
+| **Pacotes** | Busca no nixpkgs fixado pelo flake e instala pacotes extras só nesta máquina, para o usuário ou para o sistema. |
+| **Máquina** | Nome, Git, fuso, locale, teclado, GPU, Sunshine e auto-sync. Também abre o editor de monitores. |
+
+Nada muda no sistema enquanto você edita: as alterações entram numa **fila de mudanças** (barra inferior, com diff). **Aplicar** grava o `willos-center.json` e roda o mesmo `scripts/rebuild.sh` (modo `--gui`), pedindo a senha num diálogo próprio. Se o rebuild falhar ou for cancelado, o arquivo anterior é restaurado e a fila continua lá.
+
+Tudo também funciona pelo terminal com o `willosctl`:
+
+```bash
+willosctl status                              # visão geral (JSON)
+willosctl pending set local.timeZone Europe/Lisbon
+willosctl pkg add btop --scope user
+willosctl pending diff                        # o que vai mudar
+willosctl apply --mode test                   # aplica (eventos JSON-lines)
+willosctl rollback 73                         # volta para a geração 73
+```
+
+Para desenvolver a interface direto do checkout: `WILLOS_CENTER_CONFIG=~/willos/dotfiles/willos-center willos-center`.
 
 ---
 

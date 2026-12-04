@@ -46,4 +46,9 @@
 
   # Opcional: Servidor de streaming Sunshine para Moonlight (desabilitado por padrão)
   # willos.sunshine.enable = true;
+
+  # Os valores acima podem ser ajustados depois pelo WillOS Center (Super+I).
+  # Ele grava em willos-center.json (também ignorado pelo Git), que tem
+  # prioridade sobre este arquivo; "voltar ao padrão" na interface reverte
+  # para o que estiver definido aqui.
 }
