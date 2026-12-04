@@ -1,14 +1,15 @@
 diff --git a/modules/emptyworkspace/Content.qml b/modules/emptyworkspace/Content.qml
 new file mode 100644
-index 0000000..c1ed33c
+index 0000000..2e81372
 --- /dev/null
 +++ b/modules/emptyworkspace/Content.qml
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,718 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
 +import QtQuick.Effects
 +import QtQuick.Layouts
++import QtQuick.Shapes
 +import Quickshell
 +import Quickshell.Hyprland
 +import Quickshell.Widgets
@@ -31,6 +32,8 @@ index 0000000..c1ed33c
 +    property int activeDrags: 0
 +    readonly property alias regions: regionsObj
 +    readonly property bool wide: width >= 1280
++    // Wallpapers claros pedem um halo mais forte; escuros quase não precisam.
++    readonly property real scrimStrength: Math.min(0.75, 0.38 + Colours.wallLuminance * 0.45)
 +
 +    signal dismissed
 +
@@ -117,6 +120,44 @@ index 0000000..c1ed33c
 +        }
 +    }
 +
++    // Escurecimento difuso, sem bordas, só atrás do que tem texto.
++    Item {
++        id: scrim
++
++        anchors.fill: parent
++        opacity: root.shown ? 1 : 0
++        visible: opacity > 0
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.DefaultEffects
++            }
++        }
++
++        Rectangle {
++            anchors.fill: parent
++            color: "black"
++            opacity: root.scrimStrength * 0.22
++        }
++
++        Glow {
++            target: hero
++            strength: root.scrimStrength
++        }
++        Glow {
++            target: leftCol
++            strength: root.scrimStrength * 0.9
++        }
++        Glow {
++            target: rightCol
++            strength: root.scrimStrength * 0.9
++        }
++        Glow {
++            target: closeBtn
++            strength: root.scrimStrength * 0.7
++        }
++    }
++
 +    Item {
 +        id: scene
 +
@@ -147,10 +188,10 @@ index 0000000..c1ed33c
 +        layer.effect: MultiEffect {
 +            shadowEnabled: true
 +            shadowColor: "black"
-+            shadowOpacity: 1
-+            shadowBlur: 1
++            shadowOpacity: 0.9
++            shadowBlur: 0.45
 +            shadowVerticalOffset: 1
-+            blurMax: 24
++            blurMax: 12
 +        }
 +
 +        // Centro: saudação, apps e ações
@@ -172,9 +213,9 @@ index 0000000..c1ed33c
 +                Layout.alignment: Qt.AlignHCenter
 +                Layout.topMargin: Tokens.spacing.extraSmall
 +                text: `Workspace ${root.workspace?.name ?? ""} livre — por onde começamos?`
-+                font: Tokens.font.body.large
++                font: Tokens.font.body.builders.large.weight(Font.Medium).build()
 +                color: Colours.palette.m3onSurface
-+                opacity: 0.85
++                opacity: 0.92
 +            }
 +
 +            RowLayout {
@@ -530,7 +571,7 @@ index 0000000..c1ed33c
 +                StyledText {
 +                    Layout.fillWidth: true
 +                    text: row.title
-+                    font: Tokens.font.body.medium
++                    font: Tokens.font.body.builders.medium.weight(Font.Medium).build()
 +                    color: Colours.palette.m3onSurface
 +                    elide: Text.ElideRight
 +                    maximumLineCount: 1
@@ -542,7 +583,7 @@ index 0000000..c1ed33c
 +                    text: row.subtitle
 +                    font: Tokens.font.body.small
 +                    color: Colours.palette.m3onSurface
-+                    opacity: 0.65
++                    opacity: 0.78
 +                    elide: Text.ElideMiddle
 +                    maximumLineCount: 1
 +                }
@@ -621,6 +662,62 @@ index 0000000..c1ed33c
 +                text: chip.label
 +                color: Colours.palette.m3onSurface
 +                font: Tokens.font.label.small
++            }
++        }
++    }
++
++    component Glow: Shape {
++        id: glow
++
++        required property Item target
++        property real strength: 0.5
++
++        // Elipse que acompanha o grupo, um pouco maior que ele.
++        readonly property real rx: target.width / 2 + 140
++        readonly property real ry: target.height / 2 + 110
++
++        visible: target.visible
++        x: scene.x + target.x + target.width / 2 - rx
++        y: scene.y + target.y + target.height / 2 - rx
++        width: rx * 2
++        height: rx * 2
++        preferredRendererType: Shape.CurveRenderer
++
++        transform: Scale {
++            origin.x: glow.rx
++            origin.y: glow.rx
++            yScale: glow.ry / glow.rx
++        }
++
++        ShapePath {
++            strokeWidth: 0
++            strokeColor: "transparent"
++            fillGradient: RadialGradient {
++                centerX: glow.rx
++                centerY: glow.rx
++                centerRadius: glow.rx
++                focalX: glow.rx
++                focalY: glow.rx
++
++                GradientStop {
++                    position: 0
++                    color: Qt.rgba(0, 0, 0, glow.strength)
++                }
++                GradientStop {
++                    position: 0.5
++                    color: Qt.rgba(0, 0, 0, glow.strength * 0.65)
++                }
++                GradientStop {
++                    position: 1
++                    color: Qt.rgba(0, 0, 0, 0)
++                }
++            }
++
++            PathRectangle {
++                x: 0
++                y: 0
++                width: glow.width
++                height: glow.height
 +            }
 +        }
 +    }
