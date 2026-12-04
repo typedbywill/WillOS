@@ -49,6 +49,8 @@
     kdePackages.ffmpegthumbs
     (pkgs.callPackage ./pkgs/win11-icon-theme.nix {}) # Ícones estilo Windows 11 (Dolphin)
     (pkgs.callPackage ./pkgs/selawik.nix {}) # Fonte livre da Microsoft no estilo Segoe UI (Dolphin)
+    (pkgs.callPackage ./pkgs/sigma-file-manager.nix {}) # Gerenciador de arquivos em teste
+    (pkgs.callPackage ./pkgs/openxplorer.nix {}) # Explorer do Windows 11 para Linux (em teste)
     adw-gtk3
     libnotify
     (pkgs.writeShellScriptBin "agent-proxy-server" ''
