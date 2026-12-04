@@ -86,13 +86,13 @@ ShellRoot {
                         onFileChanged: avatar.rev++
                     }
 
-                    Label {
+                    WillosLogo {
                         anchors.centerIn: parent
                         visible: face.status !== Image.Ready
-                        text: "W"
-                        size: 26
-                        weight: Font.Black
-                        color: Theme.fgPrimary
+                        width: 34
+                        height: 26
+                        ringColour: Theme.fgPrimary
+                        wingColour: Theme.fgPrimary
                     }
 
                     Image {
@@ -141,6 +141,14 @@ ShellRoot {
                     visible: Center.jobRunning || Center.jobResult !== null
                     active: Center.jobVisible
                     onClicked: Center.jobVisible = !Center.jobVisible
+                }
+
+                WillosLogo {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 8
+                    width: 34
+                    height: 26
+                    opacity: 0.85
                 }
             }
 

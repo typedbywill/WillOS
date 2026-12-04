@@ -14,8 +14,9 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
 
     cfg=$out/share/willos-center
-    mkdir -p $cfg $out/bin $out/share/applications
+    mkdir -p $cfg $out/bin $out/share/applications $out/share/icons/hicolor/scalable/apps
     cp -r . $cfg
+    cp assets/willos-logo.svg $out/share/icons/hicolor/scalable/apps/willos-center.svg
 
     # Lançador: reutiliza a janela aberta (via IPC) ou inicia uma nova.
     # WILLOS_CENTER_CONFIG permite rodar a QML direto do checkout (desenvolvimento).
@@ -54,7 +55,7 @@ stdenvNoCC.mkDerivation {
     GenericName=Central de controle do sistema
     Comment=Rebuild, gerações, pacotes e configurações desta máquina
     Exec=$out/bin/willos-center
-    Icon=preferences-system
+    Icon=willos-center
     Categories=System;Settings;
     Keywords=willos;nixos;rebuild;pacotes;sistema;configurações;
     StartupWMClass=willos-center

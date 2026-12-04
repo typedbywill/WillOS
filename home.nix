@@ -264,6 +264,7 @@
   xdg.configFile."fastfetch/tux.txt" = { source = ./dotfiles/fastfetch/tux.txt; force = true; };
   xdg.configFile."fastfetch/glados.txt" = { source = ./dotfiles/fastfetch/glados.txt; force = true; };
   xdg.configFile."fastfetch/aperture.txt" = { source = ./dotfiles/fastfetch/aperture.txt; force = true; };
+  xdg.configFile."fastfetch/willos.txt" = { source = ./dotfiles/fastfetch/willos.txt; force = true; };
   xdg.configFile."fuzzel/fuzzel.ini" = { source = ./dotfiles/fuzzel/fuzzel.ini; force = true; };
   xdg.configFile."cava/config" = { source = ./dotfiles/cava/config; force = true; };
   xdg.configFile."htop/htoprc" = { source = ./dotfiles/htop/htoprc; force = true; };
