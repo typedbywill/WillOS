@@ -47,6 +47,7 @@
     kdePackages.kio-admin
     kdePackages.kdegraphics-thumbnailers
     kdePackages.ffmpegthumbs
+    fluent-icon-theme # Ícones estilo Windows 11 usados pelo Dolphin
     adw-gtk3
     libnotify
     (pkgs.writeShellScriptBin "agent-proxy-server" ''
@@ -287,7 +288,8 @@
     fi
   '';
 
-  # Layout estilo Windows Explorer: Locais + árvore de pastas à esquerda, painel de info oculto (F11/Alt+P)
+  # Layout estilo Windows 11 Explorer: sem estado de janela fixo, para o Dolphin montar
+  # as duas barras (navegação + comandos) a partir da dolphinui.rc e mostrar só o painel Locais
   home.activation.ensureDolphinState = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     STATE_DIR="${config.home.homeDirectory}/.local/state"
     mkdir -p "$STATE_DIR"
@@ -296,8 +298,6 @@
 caseSensitive=false
 filterMode=1
 
-[State]
-State=AAAA/wAAAAD9AAAAAwAAAAAAAAAAAAAAAPwCAAAAAvsAAAAUAHAAbABhAGMAZQBzAEQAbwBjAGsBAAAAAP////8AAAAeAP////sAAAAWAGYAbwBsAGQAZQByAHMARABvAGMAawEAAAAA/////wAAAB4A////AAAAAQAAAAAAAAAA/AIAAAAB+wAAABAAaQBuAGYAbwBEAG8AYwBrAAAAAAD/////AAAAHgD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAGAB0AGUAcgBtAGkAbgBhAGwARABvAGMAawAAAAAA/////wAAAFwA////AAAAAAAAAAAAAAAEAAAABAAAAAgAAAAI/AAAAAEAAAACAAAAAQAAABYAbQBhAGkAbgBUAG8AbwBsAEIAYQByAQAAAAD/////AAAAAAAAAAA=
 EOF
 
     # Visualização global padrão em "Detalhes" com colunas estilo Explorer.

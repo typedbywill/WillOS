@@ -1,24 +1,50 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<gui name="dolphin" version="44">
+<!--
+  Layout estilo Windows 11 Explorer.
+  IMPORTANTE: "version" precisa ser >= à versão do dolphinui.rc embutido no Dolphin
+  (49 no Dolphin 26.08). Se for menor, o KDE ignora este arquivo silenciosamente.
+-->
+<gui name="dolphin" version="49">
+ <!-- Linha 1: navegação + barra de endereço + busca -->
  <ToolBar noMerge="1" name="mainToolBar">
   <text translationDomain="dolphin">Main Toolbar</text>
   <Action name="go_back"/>
   <Action name="go_forward"/>
   <Action name="go_up"/>
-  <Separator/>
+  <Action name="redisplay"/>
   <Action name="url_navigators"/>
-  <Separator/>
-  <Action name="create_dir"/>
-  <Action name="icons"/>
-  <Action name="details"/>
-  <Action name="compact"/>
-  <Action name="split_view"/>
   <Action name="toggle_search"/>
+ </ToolBar>
+ <!-- Linha 2: barra de comandos do Windows 11 -->
+ <ToolBar noMerge="1" name="commandBar" newline="true">
+  <text translationDomain="dolphin">Command Bar</text>
+  <Action name="new_menu"/>
+  <Separator/>
+  <Action name="edit_cut"/>
+  <Action name="edit_copy"/>
+  <Action name="edit_paste"/>
+  <Action name="renamefile"/>
+  <Action name="movetotrash"/>
+  <Separator/>
+  <Action name="sort"/>
+  <Action name="view_settings"/>
+  <Separator/>
   <Action name="hamburger_menu"/>
  </ToolBar>
  <ActionProperties scheme="Default">
+  <!-- priority="0" (LowPriority): só ícone, sem texto, como no Windows 11 -->
+  <Action name="go_back" priority="0" shortcut="Backspace; Alt+Left; Back"/>
+  <Action name="go_forward" priority="0"/>
+  <Action name="go_up" priority="0"/>
+  <Action name="redisplay" priority="0"/>
+  <Action name="toggle_search" priority="0"/>
+  <Action name="edit_cut" priority="0"/>
+  <Action name="edit_copy" priority="0"/>
+  <Action name="edit_paste" priority="0"/>
+  <Action name="renamefile" priority="0"/>
+  <Action name="movetotrash" priority="0"/>
+  <Action name="hamburger_menu" priority="0"/>
   <Action name="create_dir" shortcut="Ctrl+Shift+N; F10"/>
-  <Action name="go_back" shortcut="Backspace; Alt+Left; Back"/>
   <Action name="show_information_panel" shortcut="Alt+P; F11"/>
  </ActionProperties>
 </gui>

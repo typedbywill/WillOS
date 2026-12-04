@@ -4,11 +4,11 @@ PreviewSize=22
 
 [DetailsMode]
 ExpandableFolders=false
-IconSize=22
-PreviewSize=22
+IconSize=20
+PreviewSize=20
 
 [FoldersPanel]
-Visible=true
+Visible=false
 
 [General]
 AutoExpandFolders=false
@@ -23,7 +23,7 @@ RenameInline=true
 ShowFullPath=false
 ShowFullPathInTitlebar=false
 ShowSelectionToggle=false
-ShowSpaceInfo=true
+ShowSpaceInfo=false
 ShowStatusBar=true
 ShowToolTips=true
 ShowZoomSlider=false
@@ -53,7 +53,7 @@ ToolBarsMovable=Disabled
 PanelPosRight=false
 
 [PlacesPanel]
-IconSize=22
+IconSize=16
 Places Icons Auto-resize=false
 Places Icons Static Size=22
 Visible=true
@@ -65,8 +65,16 @@ Plugins=audiothumbnail,comicbookthumbnail,djvuthumbnail,dveditorthumbnail,exrthu
 Visible=false
 
 [Toolbar mainToolBar]
-IconSize=22
-ToolButtonStyle=IconOnly
+IconSize=16
+ToolButtonStyle=TextBesideIcon
+
+[Toolbar commandBar]
+IconSize=16
+ToolButtonStyle=TextBesideIcon
+
+[Icons]
+# Ícones Fluent (Windows 11) só no Dolphin; o resto do sistema continua com WhiteSur
+Theme=Fluent-dark
 
 [UiSettings]
 ColorScheme=Caelestia
