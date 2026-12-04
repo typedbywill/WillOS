@@ -27,16 +27,18 @@ function restart-caelestia --description "Reiniciar a barra e interface do Caele
     echo "🔄 Reiniciando Caelestia Shell..."
     caelestia shell -k 2>/dev/null
     set -l count 0
-    while pgrep -f quickshell >/dev/null
+    while pgrep -f 'caelestia-shell/shell.qml' >/dev/null
         sleep 0.1
         set count (math $count + 1)
         if test $count -ge 15
-            pkill -9 -f quickshell 2>/dev/null
+            pkill -9 -f 'caelestia-shell/shell.qml' 2>/dev/null
             break
         end
     end
     sleep 0.2
-    caelestia shell -d
+    # Lança pelo Hyprland, num scope próprio: se fosse filho deste terminal,
+    # o Caelestia morreria junto quando a janela fosse fechada.
+    hyprctl dispatch exec "uwsm app -s b -- caelestia shell -d" >/dev/null
     echo "✨ Caelestia reiniciado com sucesso!"
 end
 

@@ -1325,10 +1325,18 @@ main() {
         bash "$REPO_DIR/dotfiles/caelestia/sync-kde.sh" >/dev/null 2>&1 || true
     fi
 
-    # Reinicia o Caelestia Shell para carregar a nova versão/patches sem incompatibilidade de caminho
-    if command -v caelestia >/dev/null 2>&1 && pgrep -f quickshell >/dev/null 2>&1; then
-        pkill -f quickshell 2>/dev/null || true
-        caelestia shell -d >/dev/null 2>&1 || true
+    # Reinicia o Caelestia Shell para carregar a nova versão/patches sem incompatibilidade de caminho.
+    # Mata só a instância do Caelestia (não o WillOS Center, que também é quickshell) e
+    # relança pelo Hyprland, num scope próprio: se fosse filho deste script, morreria
+    # junto quando o terminal (ou o WillOS Center) fechasse.
+    if command -v caelestia >/dev/null 2>&1 && pgrep -f 'caelestia-shell/shell.qml' >/dev/null 2>&1; then
+        caelestia shell -k >/dev/null 2>&1 || true
+        local _w=0
+        while pgrep -f 'caelestia-shell/shell.qml' >/dev/null 2>&1 && [ "$_w" -lt 20 ]; do
+            sleep 0.1; _w=$((_w + 1))
+        done
+        hyprctl dispatch exec "uwsm app -s b -- caelestia shell -d" >/dev/null 2>&1 \
+            || systemd-run --user --scope --quiet caelestia shell -d >/dev/null 2>&1 || true
     fi
 
     # Resumo final
