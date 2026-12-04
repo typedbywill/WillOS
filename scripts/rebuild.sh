@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  ⚡ NIXOS SYSTEM CORE UPGRADE & REBUILD ENGINE ⚡
-#  Motor de reconstrução ultra-dinâmico, interativo e cinematográfico
+#  rebuild: reconstrói o WillOS (git pull, nixos-rebuild, commit e push)
 # ==============================================================================
 
 set -eo pipefail
@@ -74,7 +73,7 @@ if [ -z "$REPO_DIR" ]; then
     elif [ -f "$PWD/flake.nix" ]; then
         REPO_DIR="$PWD"
     else
-        echo "❌ Não foi possível localizar o repositório WillOS." >&2
+        echo "✗ repositório WillOS não encontrado." >&2
         exit 1
     fi
 fi
@@ -155,7 +154,14 @@ fmt_duration() {
 # Linha de tarefa: "  ✓ título            tempo"
 ui_row() {
     local mark="$1" title="$2" right="${3:-}"
-    printf "  %b %-${UI_TITLE_WIDTH}s ${C_MUTED}%7s${C_RESET}\n" "$mark" "$title" "$right"
+    # Padding por caracteres visíveis (ignora cores e conta acentos/→ como 1).
+    local plain
+    plain=$(printf '%b' "$right" | sed 's/\x1b\[[0-9;]*m//g')
+    local tpad=$((UI_TITLE_WIDTH - ${#title}))
+    [ "$tpad" -lt 1 ] && tpad=1
+    local rpad=$((7 - ${#plain}))
+    [ "$rpad" -lt 0 ] && rpad=0
+    printf "  %b %s%*s %*s${C_MUTED}%b${C_RESET}\n" "$mark" "$title" "$tpad" "" "$rpad" "" "$right"
 }
 ui_ok()   { ui_row "${C_GREEN}✓${C_RESET}" "$1" "${2:-}"; }
 ui_fail() { ui_row "${C_RED}✗${C_RESET}" "$1" "${2:-}"; }
@@ -724,27 +730,32 @@ show_preflight_audit() {
     local matched_disks=0
     local missing_disks=0
 
-    local kv="  ${C_MUTED}%-9s${C_RESET}%b\n"
+    # printf conta bytes; o padding é feito por caracteres para não quebrar com acentos.
+    kv_line() {
+        local pad=$((9 - ${#1}))
+        [ "$pad" -lt 1 ] && pad=1
+        printf "  ${C_MUTED}%s%*s${C_RESET}%b\n" "$1" "$pad" "" "$2"
+    }
 
     if [ "$target_hn" = "$current_hn" ]; then
-        printf "$kv" "host" "$current_hn"
+        kv_line "host" "$current_hn"
     else
-        printf "$kv" "host" "$current_hn ${C_MUTED}→${C_RESET} ${C_CYAN}$target_hn${C_RESET}"
+        kv_line "host" "$current_hn ${C_MUTED}→${C_RESET} ${C_CYAN}$target_hn${C_RESET}"
     fi
-    printf "$kv" "cpu" "$host_cpu"
-    printf "$kv" "gpu" "$host_gpu"
+    kv_line "cpu" "$host_cpu"
+    kv_line "gpu" "$host_gpu"
 
     local op_action="switch"
     [ "$action" = "boot" ] && op_action="boot ${C_MUTED}(só no bootloader)${C_RESET}"
     [ "$action" = "test" ] && op_action="test ${C_MUTED}(temporário)${C_RESET}"
-    printf "$kv" "modo" "$op_action"
+    kv_line "modo" "$op_action"
 
     if [ "$do_flake_update" = true ]; then
-        printf "$kv" "flake" "${C_YELLOW}upgrade de todos os inputs${C_RESET}"
+        kv_line "flake" "${C_YELLOW}upgrade de todos os inputs${C_RESET}"
     elif [ "$skip_pull" = true ]; then
-        printf "$kv" "flake" "sem upgrade"
+        kv_line "flake" "sem upgrade"
     else
-        printf "$kv" "flake" "sem upgrade ${C_MUTED}(agent-proxy atualizado)${C_RESET}"
+        kv_line "flake" "sem upgrade ${C_MUTED}(agent-proxy atualizado)${C_RESET}"
     fi
 
     local git_str="pull + push ${C_MUTED}origin/$branch${C_RESET}"
@@ -755,7 +766,7 @@ show_preflight_audit() {
     elif [ "$skip_push" = true ]; then
         git_str="pull ${C_MUTED}(sem push)${C_RESET}"
     fi
-    printf "$kv" "git" "$git_str"
+    kv_line "git" "$git_str"
 
     local status_output
     status_output=$(git -C "$REPO_DIR" status --short 2>/dev/null || echo "")
@@ -763,7 +774,7 @@ show_preflight_audit() {
     if [ -n "$status_output" ]; then
         changed_count=$(echo "$status_output" | grep -c -v '^[[:space:]]*$' || echo "0")
     fi
-    printf "$kv" "mudanças" "${changed_count} arquivo(s)"
+    kv_line "mudanças" "${changed_count} arquivo(s)"
 
     local disk_line=""
     local missing_lines=()
@@ -775,7 +786,10 @@ show_preflight_audit() {
             status=$(check_single_disk_status "$kind" "$mount" "$dev" "$fstype")
 
             local label="$mount"
-            [ "$kind" = "LUKS" ] && label="luks:$mount"
+            if [ "$kind" = "LUKS" ]; then
+                label="luks"
+                [[ "$mount" == luks-* ]] && label="luks ${mount:5:8}"
+            fi
 
             [ -n "$disk_line" ] && disk_line+=" ${C_MUTED}·${C_RESET} "
             if [ "$status" = "MISSING" ]; then
@@ -790,9 +804,9 @@ show_preflight_audit() {
     else
         disk_line="${C_MUTED}nenhum declarado em hardware-configuration.nix${C_RESET}"
     fi
-    printf "$kv" "discos" "$disk_line"
+    kv_line "discos" "$disk_line"
 
-    printf "$kv" "geração" "$current_gen ${C_MUTED}→${C_RESET} $((current_gen + 1))"
+    kv_line "geração" "$current_gen ${C_MUTED}→${C_RESET} $((current_gen + 1))"
     echo ""
 
     if [ "$missing_disks" -gt 0 ]; then
@@ -850,9 +864,9 @@ exemplos
   rebuild "novos scripts e temas"
   rebuild --upgrade "atualização geral"
 EOF
+    exit 0
 }
 
-# ------------------------------------------------------------------------------
 main() {
     local total_steps=5
     local skip_pull=false
@@ -984,10 +998,7 @@ main() {
         gui_phase "auth" "Autenticação de administrador"
         sudo -v || { echo "✖ Autenticação cancelada." >&2; exit 1; }
     elif ! sudo -n true 2>/dev/null; then
-        echo -e "${C_BORDER}╭─[ ${C_CYAN}🔐${C_BORDER} ] ${C_BOLD}${C_CYAN}Autenticação de Segurança${C_RESET}"
-        echo -e "${C_BORDER}│  ${C_YELLOW}🔑 Por favor, informe sua senha de administrador para iniciar o Rebuild:${C_RESET}"
         sudo -v
-        echo -e "${C_BORDER}╰── ${C_GREEN}✔ Privilégios administrativos concedidos!${C_RESET}\n"
     fi
 
     # Mantém o token sudo ativo em segundo plano durante a compilação
@@ -997,18 +1008,16 @@ main() {
     # ==========================================================================
     # FASE 1: SINCRONIZAÇÃO GIT & DETECÇÃO DE ALTERAÇÕES
     # ==========================================================================
-    print_step_header "1" "$total_steps" "🌐" "Sincronização & Auditoria de Repositório Git"
+    print_step_header "1" "$total_steps" "" "Sincronização do repositório"
 
     # Isola arquivos locais antes de sincronizar com a nuvem
     git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 
     if [ "$skip_pull" = true ]; then
-        print_substep "⏩" "${C_YELLOW}Modo rápido:${C_RESET} Sincronização remota ignorada."
+        ui_skip "git pull" "pulado"
     else
-        if run_with_dynamic_hud "Sincronização com origin/$branch" "Conectando ao GitHub..." git -C "$REPO_DIR" pull --rebase --autostash origin "$branch"; then
-            print_substep "✨" "Repositório local perfeitamente alinhado com a nuvem."
-        else
-            print_substep "⚠️" "${C_YELLOW}Aviso:${C_RESET} Falha ao conectar ao upstream. Prosseguindo em modo local..."
+        if ! run_with_dynamic_hud "git pull" "" git -C "$REPO_DIR" pull --rebase --autostash origin "$branch"; then
+            ui_warn "sem conexão com origin, seguindo local"
         fi
     fi
 
@@ -1021,28 +1030,25 @@ main() {
     fi
 
     if [ "$changed_count" -gt 0 ]; then
-        print_substep "📝" "${C_CYAN}${changed_count} arquivos modificados detectados:${C_RESET}"
         while IFS= read -r line; do
             [ -z "$line" ] && continue
             local mod_type="${line:0:2}"
             local file_path="${line:3}"
             if [[ "$mod_type" == *"M"* ]]; then
-                print_substep "  " "${C_YELLOW}[MOD]${C_RESET} ${file_path}"
+                ui_detail "${C_YELLOW}M${C_RESET} ${file_path}"
             elif [[ "$mod_type" == *"?"* ]] || [[ "$mod_type" == *"A"* ]]; then
-                print_substep "  " "${C_GREEN}[NEW]${C_RESET} ${file_path}"
+                ui_detail "${C_GREEN}A${C_RESET} ${file_path}"
             elif [[ "$mod_type" == *"D"* ]]; then
-                print_substep "  " "${C_RED}[DEL]${C_RESET} ${file_path}"
+                ui_detail "${C_RED}D${C_RESET} ${file_path}"
             else
-                print_substep "  " "${C_MUTED}[*]${C_RESET} ${file_path}"
+                ui_detail "${C_MUTED}${mod_type// /}${C_RESET} ${file_path}"
             fi
         done <<< "$(echo "$status_output" | head -n 6)"
 
         if [ "$changed_count" -gt 6 ]; then
             local extra_files=$((changed_count - 6))
-            print_substep "  " "${C_MUTED}... e mais ${extra_files} arquivo(s)${C_RESET}"
+            ui_detail "${C_MUTED}… mais ${extra_files}"
         fi
-    else
-        print_substep "🌿" "Nenhum arquivo modificado pendente no repositório."
     fi
 
     print_step_done "Auditoria de repositório concluída."
@@ -1059,13 +1065,11 @@ main() {
     # ==========================================================================
     # FASE 2: PREPARAÇÃO DO NIX FLAKE & INTEGRIDADE
     # ==========================================================================
-    print_step_header "2" "$total_steps" "📦" "Preparação do Flake & Indexação"
+    print_step_header "2" "$total_steps" "" "Preparação do flake"
     # Atualiza sempre o input do projeto agent-proxy para a versão mais recente upstream
     if [ "$skip_pull" = false ] && [ "$do_flake_update" = false ]; then
-        if run_with_dynamic_hud "Atualização do Agent Proxy" "Verificando novidades em typedbywill/agent-proxy..." nix flake update agent-proxy --flake "$REPO_DIR"; then
-            print_substep "🤖" "${C_GREEN}Projeto agent-proxy sincronizado com a versão mais recente!${C_RESET}"
-        else
-            print_substep "⚠️" "${C_YELLOW}Aviso:${C_RESET} Não foi possível verificar atualizações do agent-proxy (offline ou timeout). Mantendo versão em cache."
+        if ! run_with_dynamic_hud "agent-proxy" "" nix flake update agent-proxy --flake "$REPO_DIR"; then
+            ui_warn "agent-proxy não atualizado, usando versão em cache"
         fi
     fi
 
@@ -1075,11 +1079,11 @@ main() {
     fi
 
     if [ "$do_flake_update" = true ]; then
-        run_with_dynamic_hud "Atualização Geral dos Inputs do Flake" "Executando nix flake update..." nix flake update --flake "$REPO_DIR"
+        run_with_dynamic_hud "flake update" "" nix flake update --flake "$REPO_DIR"
     fi
 
     # Indexa alterações do repositório (incluindo flake.lock atualizado) mantendo arquivos locais ignorados
-    run_with_dynamic_hud "Indexação de Arquivos para o Flake" "Adicionando alterações ao índice Git..." git -C "$REPO_DIR" add -A
+    run_with_dynamic_hud "git add" "" git -C "$REPO_DIR" add -A
     git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 
     print_step_done "Flake indexado e pronto para compilação."
@@ -1087,17 +1091,17 @@ main() {
     # ==========================================================================
     # FASE 3: COMPILAÇÃO & ATIVAÇÃO DO SISTEMA
     # ==========================================================================
-    print_step_header "3" "$total_steps" "⚡" "Compilação & Ativação do WillOS ($action)"
+    print_step_header "3" "$total_steps" "" "Compilação e ativação ($action)"
 
     # Limpeza preventiva e resolução de conflitos de unidades transientes do systemd
     if sudo systemctl is-active --quiet nixos-rebuild-switch-to-configuration.service 2>/dev/null; then
-        print_substep "⏳" "${C_YELLOW}Aguardando ciclo de ativação anterior finalizar...${C_RESET}"
+        ui_detail "${C_MUTED}aguardando ativação anterior terminar…"
         local wait_count=0
         while sudo systemctl is-active --quiet nixos-rebuild-switch-to-configuration.service 2>/dev/null; do
             sleep 1
             ((wait_count++)) || true
             if [ "$wait_count" -ge 6 ]; then
-                print_substep "⚠️" "${C_YELLOW}Serviço anterior bloqueado; cancelando unidade residual...${C_RESET}"
+                ui_warn "ativação anterior travada, parando a unidade"
                 sudo systemctl stop nixos-rebuild-switch-to-configuration.service 2>/dev/null || true
                 break
             fi
@@ -1122,21 +1126,20 @@ main() {
         ram_mb=$(detect_ram_total_mb)
         if [ "$ram_mb" -le 4096 ]; then
             rebuild_args+=("--max-jobs" "1" "--cores" "2")
-            print_substep "⚙️" "${C_YELLOW}RAM <= 4GB: Limitando jobs simultâneos (max-jobs: 1) para prevenir estouro de memória.${C_RESET}"
+            ui_warn "RAM ≤ 4GB: usando --max-jobs 1"
         elif [ "$ram_mb" -le 8192 ]; then
             rebuild_args+=("--max-jobs" "2")
         fi
     fi
 
     local rebuild_success=false
-    if run_with_dynamic_hud "Motor de Rebuild do WillOS" "Iniciando compilação do sistema..." sudo FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
+    if run_with_dynamic_hud "nixos-rebuild $action" "" sudo FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
         rebuild_success=true
     else
         local persistent_log="/tmp/willos-rebuild.log"
         # Auto-recuperação resiliente para discrepância de narHash em fontes Apple / devimages
         if [ -f "$persistent_log" ] && grep -qiE "narHash mismatch|hash mismatch.*(devimages|apple)|devimages-cdn\.apple\.com|apple-fonts" "$persistent_log" 2>/dev/null; then
-            print_substep "🔄" "${C_YELLOW}Detectada discrepância de narHash em imagens/fontes da Apple (devimages).${C_RESET}"
-            print_substep "🛠️" "Sincronizando e atualizando hashes dos inputs de fontes da Apple no Flake..."
+            ui_warn "hash das fontes da Apple mudou, atualizando flake.lock e tentando de novo"
             # O hash quebrado fica nos inputs aninhados (apple-fonts/sf-pro etc.,
             # arquivos .dmg que a Apple troca sem mudar a URL); atualizar só o
             # apple-fonts reaproveita o lock antigo dele e não resolve.
@@ -1152,8 +1155,7 @@ main() {
             [ ${#apple_inputs[@]} -gt 0 ] || apple_inputs=("apple-fonts/sf-pro" "apple-fonts/sf-mono")
             if nix flake update "${apple_inputs[@]}" --flake "$REPO_DIR" >/dev/null 2>&1 || nix flake update apple-fonts --flake "$REPO_DIR" >/dev/null 2>&1; then
                 run_git -C "$REPO_DIR" add flake.lock >/dev/null 2>&1 || true
-                print_substep "✔" "${C_GREEN}Hashes da Apple dev images atualizados com sucesso no flake.lock. Retentando rebuild...${C_RESET}"
-                if run_with_dynamic_hud "Motor de Rebuild do WillOS (Recuperação Apple)" "Recompilando sistema após atualização dos hashes..." sudo FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
+                if run_with_dynamic_hud "nixos-rebuild $action (retry)" "" sudo FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
                     rebuild_success=true
                 fi
             fi
@@ -1163,7 +1165,7 @@ main() {
     if [ "$rebuild_success" = false ]; then
         print_step_fail "Falha durante a reconstrução do WillOS."
         play_sound "error"
-        send_notify "critical" "❌ Erro no Rebuild WillOS" "A compilação do sistema falhou. Verifique os logs no terminal."
+        send_notify "critical" "Rebuild falhou" "Geração ${old_gen_num} continua ativa. Log: /tmp/willos-rebuild.log"
 
         local persistent_log="/tmp/willos-rebuild.log"
         local is_oom=false
@@ -1185,54 +1187,23 @@ main() {
             fi
         fi
 
-        echo -e "${C_RED}╔═════════════════════════════════════════════════════════════════════════════╗${C_RESET}"
-        echo -e "${C_RED}║  ❌  FALHA NA RECONSTRUÇÃO DO WILLOS                                        ║${C_RESET}"
-        echo -e "${C_RED}╠═════════════════════════════════════════════════════════════════════════════╣${C_RESET}"
-        echo -e "${C_RED}║${C_RESET}  ⚠️  Ocorreu um erro durante a compilação ou ativação da configuração.      ${C_RED}║${C_RESET}"
-        echo -e "${C_RED}║${C_RESET}  🛡️  A geração anterior (${C_YELLOW}#${old_gen_num}${C_RESET}) permanece 100% segura e ativa.          ${C_RED}║${C_RESET}"
-        echo -e "${C_RED}║${C_RESET}  📄  Log completo gravado em: ${C_BOLD}${C_YELLOW}${persistent_log}${C_RESET}"
-        echo -e "${C_RED}║${C_RESET}  💡 ${C_CYAN}Dica:${C_RESET} Execute '${C_BOLD}rebuild --show-trace${C_RESET}' para inspecionar o erro completo.   ${C_RED}║${C_RESET}"
-        echo -e "${C_RED}║${C_RESET}  🔍  Para ver o log: '${C_BOLD}cat ${persistent_log}${C_RESET}'                            ${C_RED}║${C_RESET}"
-
+        echo -e "\n${C_RED}✗ rebuild falhou${C_RESET}${C_MUTED}; geração ${old_gen_num} continua ativa${C_RESET}"
         if [ "$is_boot_err" = true ]; then
-            echo -e "${C_RED}╠─────────────────────────────────────────────────────────────────────────────╣${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}  🚨  ${C_BOLD}${C_RED}ERRO NO BOOTLOADER: PARTIÇÃO /boot NÃO ESTÁ MONTADA${C_RESET}                   ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      ${C_YELLOW}O sistema compilou, mas o instalador EFI não encontrou o /boot montado.${C_RESET}  ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      💡 ${C_BOLD}Como resolver:${C_RESET}                                                        ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      1. ${C_CYAN}Sincronize o hardware real desta máquina:${C_RESET}                            ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}         ${C_BOLD}cp /etc/nixos/hardware-configuration.nix ${REPO_DIR}/hardware-configuration.nix${C_RESET}   ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      2. ${C_CYAN}Monte a partição EFI em /boot:${C_RESET}                                       ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}         ${C_BOLD}sudo mount /boot${C_RESET}  ${C_MUTED}(ou: sudo mount /dev/sda1 /boot)${C_RESET}                     ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      3. ${C_CYAN}Reexecute:${C_RESET} ${C_BOLD}rebuild${C_RESET}                                                     ${C_RED}║${C_RESET}"
+            echo -e "  /boot não está montado. confira o hardware-configuration.nix e monte a partição EFI:"
+            echo -e "  ${C_CYAN}sudo mount /boot${C_RESET}  ${C_MUTED}depois: rebuild${C_RESET}"
         elif [ "$is_hash_err" = true ]; then
-            echo -e "${C_RED}╠─────────────────────────────────────────────────────────────────────────────╣${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}  🚨  ${C_BOLD}${C_RED}ERRO DE HASH/NARHASH: APPLE DEV IMAGES / FONTES${C_RESET}                       ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      ${C_YELLOW}A Apple atualizou arquivos DMG no CDN (devimages), gerando divergência${C_RESET}   ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      ${C_YELLOW}com o narHash bloqueado na configuração.${C_RESET}                                ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      💡 ${C_BOLD}Como resolver este problema:${C_RESET}                                          ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      1. ${C_CYAN}Atualize o input de fontes da Apple no Flake:${C_RESET}                             ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}         ${C_BOLD}nix flake update apple-fonts${C_RESET}                                        ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      2. ${C_CYAN}Reexecute:${C_RESET} ${C_BOLD}rebuild${C_RESET}                                                     ${C_RED}║${C_RESET}"
+            echo -e "  hash das fontes da Apple mudou no CDN. atualize o input e rode de novo:"
+            echo -e "  ${C_CYAN}nix flake update apple-fonts${C_RESET}  ${C_MUTED}depois: rebuild${C_RESET}"
         elif [ "$is_oom" = true ]; then
-            echo -e "${C_RED}╠─────────────────────────────────────────────────────────────────────────────╣${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}  🚨  ${C_BOLD}${C_RED}ERRO CRÍTICO: PROCESSO MORTO POR FALTA DE MEMÓRIA (OOM / SIGKILL: 9)${C_RESET}  ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      ${C_YELLOW}O Linux finalizou o compilador Nix por esgotamento de memória RAM/Swap.${C_RESET}  ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      💡 ${C_BOLD}Como resolver este problema:${C_RESET}                                          ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      1. ${C_CYAN}Ative swap temporário de 4GB antes de reconstruir:${C_RESET}                   ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}         ${C_BOLD}sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile${C_RESET}          ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}         ${C_BOLD}sudo mkswap /swapfile && sudo swapon /swapfile${C_RESET}                      ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      2. ${C_CYAN}Execute limitando a 1 job:${C_RESET} ${C_BOLD}rebuild --max-jobs 1${C_RESET}                         ${C_RED}║${C_RESET}"
+            echo -e "  sem memória (OOM). ative swap ou limite os jobs:"
+            echo -e "  ${C_CYAN}rebuild --max-jobs 1${C_RESET}"
         elif [ "$is_nvidia_err" = true ]; then
-            echo -e "${C_RED}╠─────────────────────────────────────────────────────────────────────────────╣${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}  🚨  ${C_BOLD}${C_YELLOW}ATUALIZAÇÃO DE DRIVER NVIDIA: REINICIALIZAÇÃO NECESSÁRIA${C_RESET}                 ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      ${C_YELLOW}O driver NVIDIA foi atualizado no sistema, mas o módulo antigo ainda${C_RESET}    ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      ${C_YELLOW}está em uso pelo kernel ('Driver/library version mismatch').${C_RESET}            ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      ${C_GREEN}✔ A nova geração foi gravada no bootloader com sucesso!${C_RESET}                 ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}      💡 ${C_BOLD}Basta reiniciar o computador para carregar o novo driver:${C_RESET}          ${C_RED}║${C_RESET}"
-            echo -e "${C_RED}║${C_RESET}         ${C_BOLD}systemctl reboot${C_RESET}                                                    ${C_RED}║${C_RESET}"
+            echo -e "  driver NVIDIA atualizado; a nova geração já está no bootloader. reinicie:"
+            echo -e "  ${C_CYAN}systemctl reboot${C_RESET}"
+        else
+            echo -e "  para o trace completo: ${C_CYAN}rebuild --show-trace${C_RESET}"
         fi
-
-        echo -e "${C_RED}╚═════════════════════════════════════════════════════════════════════════════╝${C_RESET}\n"
+        echo -e "  ${C_MUTED}log: ${persistent_log}${C_RESET}\n"
         exit 1
     fi
 
@@ -1241,18 +1212,12 @@ main() {
     # ==========================================================================
     # FASE 4: AUDITORIA DE PACOTES & NOVA GERAÇÃO
     # ==========================================================================
-    print_step_header "4" "$total_steps" "📊" "Auditoria de Pacotes & Nova Geração"
+    print_step_header "4" "$total_steps" "" "Comparação de gerações"
 
     local new_profile_link
     new_profile_link=$(readlink -f /nix/var/nix/profiles/system 2>/dev/null || echo "")
     local new_gen_num
     new_gen_num=$(readlink /nix/var/nix/profiles/system 2>/dev/null | grep -o 'system-[0-9]\+-link' | grep -o '[0-9]\+' || echo "$old_gen_num")
-
-    if [ "$old_gen_num" != "$new_gen_num" ]; then
-        print_substep "🏷️" "Transição: ${C_YELLOW}Geração #${old_gen_num}${C_RESET} ──▶ ${C_GREEN}${C_BOLD}Geração #${new_gen_num}${C_RESET} ${C_GREEN}(NOVA GERAÇÃO ATIVA)${C_RESET}"
-    else
-        print_substep "🏷️" "Geração: ${C_GREEN}${C_BOLD}Geração #${new_gen_num}${C_RESET} (Inalterada)"
-    fi
 
     local count_added=0
     local count_updated=0
@@ -1272,7 +1237,7 @@ main() {
                 local details
                 details=$(echo "$line" | cut -d':' -f2- | sed 's/∅ →//' | xargs)
                 if [ ${#diff_highlights[@]} -lt 6 ]; then
-                    diff_highlights+=("${C_GREEN}+ [NOVO]${C_RESET} ${pkg_name} ${C_MUTED}(${details})${C_RESET}")
+                    diff_highlights+=("${C_GREEN}+${C_RESET} ${pkg_name} ${C_MUTED}${details}${C_RESET}")
                 fi
             elif [[ "$line" == *"→ ∅"* ]]; then
                 ((count_removed++)) || true
@@ -1281,7 +1246,7 @@ main() {
                 local details
                 details=$(echo "$line" | cut -d':' -f2- | sed 's/→ ∅//' | xargs)
                 if [ ${#diff_highlights[@]} -lt 6 ]; then
-                    diff_highlights+=("${C_RED}- [REM]${C_RESET}  ${pkg_name} ${C_MUTED}(${details})${C_RESET}")
+                    diff_highlights+=("${C_RED}-${C_RESET} ${pkg_name} ${C_MUTED}${details}${C_RESET}")
                 fi
             elif [[ "$line" == *"→"* ]]; then
                 ((count_updated++)) || true
@@ -1290,24 +1255,25 @@ main() {
                 local details
                 details=$(echo "$line" | cut -d':' -f2- | xargs)
                 if [ ${#diff_highlights[@]} -lt 6 ]; then
-                    diff_highlights+=("${C_YELLOW}~ [ATZ]${C_RESET}  ${pkg_name}: ${details}")
+                    diff_highlights+=("${C_YELLOW}~${C_RESET} ${pkg_name} ${C_MUTED}${details}${C_RESET}")
                 fi
             fi
         done <<< "$diff_text"
 
-        print_substep "📦" "${C_BOLD}Mudanças de Pacotes:${C_RESET} ${C_GREEN}+${count_added} novos${C_RESET} | ${C_YELLOW}~${count_updated} atualizados${C_RESET} | ${C_RED}-${count_removed} removidos${C_RESET}"
+        local gen_label="gen ${old_gen_num} → ${new_gen_num}"
+        [ "$old_gen_num" = "$new_gen_num" ] && gen_label="gen ${new_gen_num}"
+        ui_ok "$gen_label" "${C_GREEN}+${count_added}${C_RESET} ${C_YELLOW}~${count_updated}${C_RESET} ${C_RED}-${count_removed}${C_RESET}"
 
         for highlight in "${diff_highlights[@]}"; do
-            print_substep "  " "$highlight"
+            ui_detail "$highlight"
         done
 
         local total_diff_count=$((count_added + count_updated + count_removed))
         if [ "$total_diff_count" -gt 6 ]; then
-            local remaining=$((total_diff_count - 6))
-            print_substep "  " "${C_MUTED}... e mais ${remaining} pacotes alterados no sistema.${C_RESET}"
+            ui_detail "${C_MUTED}… mais $((total_diff_count - 6))"
         fi
     else
-        print_substep "✨" "Configuração idêntica à anterior. Nenhum pacote modificado no closure."
+        ui_ok "gen ${new_gen_num}" "sem mudanças"
     fi
 
     print_step_done "Auditoria de pacotes finalizada."
@@ -1315,7 +1281,7 @@ main() {
     # ==========================================================================
     # FASE 5: SNAPSHOT GIT & SINCRONIZAÇÃO EM NUVEM
     # ==========================================================================
-    print_step_header "5" "$total_steps" "🚀" "Snapshot Git & Sincronização em Nuvem"
+    print_step_header "5" "$total_steps" "" "Commit e push"
 
     local commit_sha=""
 
@@ -1335,23 +1301,21 @@ main() {
 
         if git -C "$REPO_DIR" commit -m "$commit_msg" >/dev/null 2>&1; then
             commit_sha=$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo "")
-            print_substep "🏷️" "Commit gerado: [${C_YELLOW}${commit_sha}${C_RESET}] \"$commit_msg\""
+            ui_ok "commit ${commit_sha}"
+            ui_detail "${C_MUTED}${commit_msg}"
         fi
     else
-        print_substep "ℹ️" "Nenhuma alteração pendente para commit."
+        ui_skip "commit" "nada"
         commit_sha=$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo "")
     fi
 
     # Garante que os arquivos locais permaneçam fora do Git
     git -C "$REPO_DIR" reset HEAD hardware-configuration.nix local-config.nix willos-center.json >/dev/null 2>&1 || true
 
-    # Envio com HUD dinâmico
     if [ "$skip_push" = true ]; then
-        print_substep "ℹ️" "${C_YELLOW}Sincronização remota ignorada (--no-push ativado).${C_RESET}"
-    elif run_with_dynamic_hud "Publicação no GitHub (origin/$branch)" "Enviando alterações..." git -C "$REPO_DIR" push origin "$branch"; then
-        print_substep "☁️" "${C_GREEN}Push realizado com sucesso para o GitHub!${C_RESET}"
-    else
-        print_substep "⚠️" "${C_YELLOW}Aviso:${C_RESET} O rebuild local foi concluído, mas houve falha no push (sem internet ou sem permissão)."
+        ui_skip "push" "pulado"
+    elif ! run_with_dynamic_hud "push origin/$branch" "" git -C "$REPO_DIR" push origin "$branch"; then
+        ui_warn "push falhou; o rebuild local está aplicado"
     fi
 
     print_step_done "Sincronização remota finalizada."
@@ -1367,39 +1331,13 @@ main() {
         caelestia shell -d >/dev/null 2>&1 || true
     fi
 
-    # ==========================================================================
-    # 🏆 DASHBOARD RESUMO DA GRANDE ATUALIZAÇÃO
-    # ==========================================================================
-    local global_end_time
-    global_end_time=$(date +%s)
-    local elapsed=$((global_end_time - global_start_time))
-    local elapsed_min=$((elapsed / 60))
-    local elapsed_sec=$((elapsed % 60))
+    # Resumo final
     local time_formatted
-    printf -v time_formatted "%02dm %02ds" "$elapsed_min" "$elapsed_sec"
+    time_formatted=$(fmt_duration $(( $(date +%s) - global_start_time )))
+    echo -e "\n${C_GREEN}${C_BOLD}Pronto${C_RESET} ${C_MUTED}em ${time_formatted}${C_RESET}\n"
 
-    echo -e "${C_BORDER}╔═════════════════════════════════════════════════════════════════════════════╗${C_RESET}"
-    echo -e "${C_BORDER}║  ${C_BOLD}${C_GREEN}🎉  W I L L O S   A T U A L I Z A D O   C O M   S U C E S S O !${C_RESET}               ${C_BORDER}║${C_RESET}"
-    echo -e "${C_BORDER}╠═════════════════════════════════════════════════════════════════════════════╣${C_RESET}"
-    echo -e "${C_BORDER}║                                                                             ║${C_RESET}"
-    printf "${C_BORDER}║${C_RESET}  ${C_MUTED}🏷️   Geração WillOS     :${C_RESET}  ${C_YELLOW}Geração #%-3s${C_RESET} ──▶  ${C_BOLD}${C_GREEN}Geração #%-3s (ATIVADA)${C_RESET}      ${C_BORDER}║${C_RESET}\n" "$old_gen_num" "$new_gen_num"
-    printf "${C_BORDER}║${C_RESET}  ${C_MUTED}⏱️   Tempo de Operação  :${C_RESET}  ${C_CYAN}%-43s${C_RESET} ${C_BORDER}║${C_RESET}\n" "$time_formatted"
-    if [ "$count_added" -gt 0 ] || [ "$count_updated" -gt 0 ] || [ "$count_removed" -gt 0 ]; then
-        local summary_diff="${C_GREEN}+${count_added} novos${C_RESET}, ${C_YELLOW}~${count_updated} atualizados${C_RESET}, ${C_RED}-${count_removed} removidos${C_RESET}"
-        printf "${C_BORDER}║${C_RESET}  ${C_MUTED}📦  Pacotes Alterados  :${C_RESET}  %-55b ${C_BORDER}║${C_RESET}\n" "$summary_diff"
-    else
-        printf "${C_BORDER}║${C_RESET}  ${C_MUTED}📦  Pacotes Alterados  :${C_RESET}  ${C_MUTED}%-43s${C_RESET} ${C_BORDER}║${C_RESET}\n" "0 pacotes (Configuração em sincronia total)"
-    fi
-    printf "${C_BORDER}║${C_RESET}  ${C_MUTED}🌿  Snapshot Git       :${C_RESET}  ${C_YELLOW}[%-7s]${C_RESET} origin/%-30s ${C_BORDER}║${C_RESET}\n" "$commit_sha" "$branch"
-    printf "${C_BORDER}║${C_RESET}  ${C_MUTED}🛡️   Status do Kernel   :${C_RESET}  ${C_BLUE}%-43s${C_RESET} ${C_BORDER}║${C_RESET}\n" "$kernel_ver (100% Estável)"
-    printf "${C_BORDER}║${C_RESET}  ${C_MUTED}✨  Ambiente Visual    :${C_RESET}  ${C_CYAN}%-43s${C_RESET} ${C_BORDER}║${C_RESET}\n" "Hyprland + Caelestia Shell Operacionais"
-    echo -e "${C_BORDER}║                                                                             ║${C_RESET}"
-    echo -e "${C_BORDER}║  ${C_BOLD}${C_CYAN}🚀 O seu WillOS está pronto e atualizado para uso!${C_RESET}                           ${C_BORDER}║${C_RESET}"
-    echo -e "${C_BORDER}╚═════════════════════════════════════════════════════════════════════════════╝${C_RESET}\n"
-
-    # Notificação no Desktop & Som de Conclusão
     play_sound "success"
-    send_notify "normal" "🚀 WillOS Atualizado com Sucesso!" "Geração #${new_gen_num} ativada em ${time_formatted}."
+    send_notify "normal" "Rebuild concluído" "Geração ${new_gen_num} ativa em ${time_formatted}."
 }
 
 main "$@"
