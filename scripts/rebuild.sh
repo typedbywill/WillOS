@@ -1325,6 +1325,16 @@ main() {
         bash "$REPO_DIR/dotfiles/caelestia/sync-kde.sh" >/dev/null 2>&1 || true
     fi
 
+    # Se o switch reiniciou o rtkit, o xdg-desktop-portal fica com os limites de realtime
+    # antigos (RTTimeUSecMax=0). O PipeWire dos apps lê esse 0, aplica RLIMIT_RTTIME=0 e o
+    # kernel mata com SIGKILL qualquer app que abra áudio (ex.: dashboard do Caelestia).
+    local rtkit_ts portal_ts
+    rtkit_ts=$(systemctl show rtkit-daemon -p ActiveEnterTimestampMonotonic --value 2>/dev/null || echo 0)
+    portal_ts=$(systemctl --user show xdg-desktop-portal -p ActiveEnterTimestampMonotonic --value 2>/dev/null || echo 0)
+    if [ "${rtkit_ts:-0}" -gt "${portal_ts:-0}" ] && [ "${portal_ts:-0}" -gt 0 ]; then
+        systemctl --user try-restart xdg-desktop-portal.service >/dev/null 2>&1 || true
+    fi
+
     # Reinicia o Caelestia Shell para carregar a nova versão/patches sem incompatibilidade de caminho.
     # Mata só a instância do Caelestia (não o WillOS Center, que também é quickshell) e
     # relança pelo Hyprland, num scope próprio: se fosse filho deste script, morreria

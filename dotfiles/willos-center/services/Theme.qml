@@ -10,6 +10,7 @@ Singleton {
     id: root
 
     property var scheme: ({})
+    property bool light: false
 
     function col(name: string, fallback: string): color {
         const v = scheme[name];
@@ -66,9 +67,12 @@ Singleton {
         onFileChanged: reload()
         onLoaded: {
             try {
-                root.scheme = JSON.parse(text()).colours ?? {};
+                const data = JSON.parse(text());
+                root.scheme = data.colours ?? {};
+                root.light = data.mode === "light";
             } catch (e) {
                 root.scheme = {};
+                root.light = false;
             }
         }
     }
