@@ -28,8 +28,10 @@
   <Separator/>
   <Action name="sort"/>
   <Action name="view_settings"/>
+  <Action name="show_filter_bar"/>
   <Separator/>
   <Action name="hamburger_menu"/>
+  <Action name="show_information_panel"/>
  </ToolBar>
  <ActionProperties scheme="Default">
   <!-- priority="0" (LowPriority): só ícone, sem texto, como no Windows 11 -->
@@ -44,7 +46,12 @@
   <Action name="renamefile" priority="0"/>
   <Action name="movetotrash" priority="0"/>
   <Action name="hamburger_menu" priority="0"/>
+  <!-- iconText = rótulo curto do botão na barra, como no Windows 11 -->
+  <Action name="new_menu" iconText="Novo"/>
+  <Action name="sort" iconText="Ordenar"/>
+  <Action name="view_settings" iconText="Visualizar"/>
+  <Action name="show_filter_bar" iconText="Filtrar"/>
+  <Action name="show_information_panel" iconText="Detalhes" shortcut="Alt+P; F11"/>
   <Action name="create_dir" shortcut="Ctrl+Shift+N; F10"/>
-  <Action name="show_information_panel" shortcut="Alt+P; F11"/>
  </ActionProperties>
 </gui>

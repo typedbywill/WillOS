@@ -47,7 +47,8 @@
     kdePackages.kio-admin
     kdePackages.kdegraphics-thumbnailers
     kdePackages.ffmpegthumbs
-    fluent-icon-theme # Ícones estilo Windows 11 usados pelo Dolphin
+    (pkgs.callPackage ./pkgs/win11-icon-theme.nix {}) # Ícones estilo Windows 11 (Dolphin)
+    (pkgs.callPackage ./pkgs/selawik.nix {}) # Fonte livre da Microsoft no estilo Segoe UI (Dolphin)
     adw-gtk3
     libnotify
     (pkgs.writeShellScriptBin "agent-proxy-server" ''
@@ -288,8 +289,10 @@
     fi
   '';
 
-  # Layout estilo Windows 11 Explorer: sem estado de janela fixo, para o Dolphin montar
-  # as duas barras (navegação + comandos) a partir da dolphinui.rc e mostrar só o painel Locais
+  # Layout estilo Windows 11 Explorer: só o painel Locais à esquerda (árvore, informações e
+  # terminal ocultos) e duas barras no topo (mainToolBar + commandBar, ver dolphinui.rc).
+  # O blob [State] é um QMainWindow::saveState() gerado com PyQt6; sem ele o Dolphin abre
+  # com todos os painéis visíveis.
   home.activation.ensureDolphinState = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     STATE_DIR="${config.home.homeDirectory}/.local/state"
     mkdir -p "$STATE_DIR"
@@ -298,6 +301,8 @@
 caseSensitive=false
 filterMode=1
 
+[State]
+State=AAAA/wAAAAD9AAAAAwAAAAAAAADmAAAC9PwCAAAAAvsAAAAUAHAAbABhAGMAZQBzAEQAbwBjAGsBAAAALAAAAvQAAAAuAP////sAAAAWAGYAbwBsAGQAZQByAHMARABvAGMAawAAAAAA/////wAAAC4A////AAAAAQAAAAAAAAAA/AIAAAAB+wAAABAAaQBuAGYAbwBEAG8AYwBrAAAAAAD/////AAAALgD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAGAB0AGUAcgBtAGkAbgBhAGwARABvAGMAawAAAAAA/////wAAAFwA////AAADyQAAAvQAAAAEAAAABAAAAAgAAAAI/AAAAAIAAAACAAAAAQAAABYAbQBhAGkAbgBUAG8AbwBsAEIAYQByAQAAAAD/////AAAAAAAAAAAAAAACAAAAAQAAABQAYwBvAG0AbQBhAG4AZABCAGEAcgEAAAAA/////wAAAAAAAAAA
 EOF
 
     # Visualização global padrão em "Detalhes" com colunas estilo Explorer.

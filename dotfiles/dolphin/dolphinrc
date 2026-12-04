@@ -11,6 +11,8 @@ PreviewSize=20
 Visible=false
 
 [General]
+# Selawik = substituta livre do Segoe UI (fonte do Windows 11)
+font=Selawik,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 AutoExpandFolders=false
 BrowseThroughArchives=true
 Confirm=
@@ -73,8 +75,8 @@ IconSize=16
 ToolButtonStyle=TextBesideIcon
 
 [Icons]
-# Ícones Fluent (Windows 11) só no Dolphin; o resto do sistema continua com WhiteSur
-Theme=Fluent-dark
+# Ícones Win11 só no Dolphin; o resto do sistema continua com WhiteSur
+Theme=Win11-dark
 
 [UiSettings]
 ColorScheme=Caelestia
