@@ -210,7 +210,7 @@ Flickable {
 
                         Label {
                             Layout.fillWidth: true
-                            text: modelData.ageDays === 0 ? "hoje" : modelData.ageDays === 1 ? "há 1 dia" : `há ${modelData.ageDays} dias`
+                            text: "último commit " + (modelData.ageDays === 0 ? "hoje" : modelData.ageDays === 1 ? "há 1 dia" : `há ${modelData.ageDays} dias`)
                             muted: true
                             horizontalAlignment: Text.AlignRight
                         }

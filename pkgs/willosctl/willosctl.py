@@ -953,7 +953,14 @@ def cmd_update_inputs(args):
     changed = [{"name": n, "from": before.get(n, {}).get("locked", {}).get("rev", "")[:7],
                 "to": after[n].get("locked", {}).get("rev", "")[:7]}
                for n in after if before.get(n, {}).get("locked") != after[n].get("locked")]
-    out({"type": "result", "ok": code == 0, "changed": changed})
+    if code != 0:
+        message = None
+    elif changed:
+        message = "Atualizado: " + ", ".join(f"{c['name']} {c['from'] or '∅'} → {c['to']}" for c in changed) \
+            + " · faça um rebuild para aplicar"
+    else:
+        message = "Nenhuma novidade: já está no commit mais recente do upstream"
+    out({"type": "result", "ok": code == 0, "changed": changed, **({"message": message} if message else {})})
     return code
 
 

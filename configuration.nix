@@ -325,6 +325,7 @@ in
         ./patches/caelestia-shell-mru.patch
         ./patches/caelestia-shell-lockscreen-media.patch
         ./patches/caelestia-shell-lock-mute.patch
+        ./patches/caelestia-shell-willos-logo.patch
       ];
     }))
     (pkgs.writeShellScriptBin "caelestia-lock-audio" (builtins.readFile ./dotfiles/hypr/scripts/caelestia-lock-audio.sh))

@@ -102,7 +102,7 @@ Rectangle {
                         if (!root.done)
                             return `${Center.jobPhase} · ${t}`;
                         if (root.ok)
-                            return Center.jobResult.generation ? `Concluído em ${t} · geração #${Center.jobResult.generation} ativa` : `Concluído em ${t}`;
+                            return Center.jobResult.generation ? `Concluído em ${t} · geração #${Center.jobResult.generation} ativa` : Center.jobResult.message ? `Concluído em ${t} · ${Center.jobResult.message}` : `Concluído em ${t}`;
                         return Center.jobResult.message ?? `Falhou após ${t} (código ${Center.jobResult.code})`;
                     }
                 }
