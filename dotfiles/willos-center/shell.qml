@@ -89,8 +89,8 @@ ShellRoot {
                     WillosLogo {
                         anchors.centerIn: parent
                         visible: face.status !== Image.Ready
-                        width: 34
-                        height: 26
+                        width: 32
+                        height: 24
                         ringColour: Theme.fgPrimary
                         wingColour: Theme.fgPrimary
                     }
@@ -146,8 +146,11 @@ ShellRoot {
                 WillosLogo {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 8
-                    width: 34
-                    height: 26
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 24
+                    Layout.maximumWidth: 32
+                    Layout.maximumHeight: 24
+                    clip: true
                     opacity: 0.85
                 }
             }

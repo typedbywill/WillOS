@@ -94,7 +94,7 @@ in
     isNormalUser = true;
     description = local.fullName;
     home = local.homeDirectory;
-    extraGroups = [ "networkmanager" "wheel" "i2c" "docker" "uinput" "input" "libvirtd" "kvm" ];
+    extraGroups = [ "networkmanager" "wheel" "i2c" "docker" "uinput" "input" ];
     shell = pkgs.fish;
   };
 
@@ -153,15 +153,6 @@ in
   };
 
   programs.dconf.enable = true;
-  programs.steam = {
-    enable = true;
-    remotePlay.openFirewall = true;
-    dedicatedServer.openFirewall = true;
-    localNetworkGameTransfers.openFirewall = true;
-  };
-  # Perfil de desempenho e telemetria para jogos (Steam/Proton).
-  programs.gamemode.enable = true;
-
   # Gravador de tela acelerado por GPU (utilizado pelo Caelestia Shell)
   # Configura wrappers com cap_sys_admin para capturar a tela via KMS sem necessitar de root/pkexec
   programs.gpu-screen-recorder.enable = true;
@@ -186,27 +177,15 @@ in
   };
   hardware.i2c.enable = true;
 
-  # Virtualização, KVM/QEMU, Libvirt e Docker
-  virtualisation = {
-    docker = {
+  # Docker. Máquinas virtuais (libvirt/virt-manager) e Steam são apps Global:
+  # ficam em apps.json e são configurados por modules/apps.nix.
+  virtualisation.docker = {
+    enable = true;
+    autoPrune = {
       enable = true;
-      autoPrune = {
-        enable = true;
-        dates = "weekly";
-      };
+      dates = "weekly";
     };
-    libvirtd = {
-      enable = true;
-      qemu = {
-        package = pkgs.qemu_kvm;
-        runAsRoot = true;
-        swtpm.enable = true;
-      };
-    };
-    spiceUSBRedirection.enable = true;
   };
-
-  programs.virt-manager.enable = true;
 
   # Desativação completa de suspensão, hibernação e sleep no nível do sistema
   systemd.targets.sleep.enable = false;
@@ -316,10 +295,6 @@ in
     nerd-fonts.caskaydia-cove
     bibata-cursors
     sddm-astronaut
-    spice
-    spice-gtk
-    spice-protocol
-    virtio-win
     (inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
       patches = (old.patches or []) ++ [
         ./patches/caelestia-shell-mru.patch

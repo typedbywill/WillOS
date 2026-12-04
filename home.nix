@@ -32,7 +32,6 @@
   # Núcleo do usuário (temas, integração KDE, utilitários do desktop).
   # Apps comuns ficam em apps.json (Global), editável pelo WillOS Center.
   home.packages = with pkgs; [
-    nwg-displays
     papirus-icon-theme
     papirus-folders
     kora-icon-theme
@@ -71,17 +70,6 @@
     fuzzel
     libsecret
   ];
-
-  xdg.desktopEntries.nwg-displays = {
-    name = "Monitores";
-    genericName = "Configuração de monitores";
-    comment = "Ajuste a posição, resolução, escala e orientação das telas";
-    exec = "${pkgs.nwg-displays}/bin/nwg-displays";
-    icon = "nwg-displays";
-    terminal = false;
-    categories = [ "Settings" "HardwareSettings" ];
-    settings.Keywords = "monitores;telas;resolução;escala;displays;monitors;resolution;scale;";
-  };
 
   # Variáveis de sessão do usuário
   home.sessionVariables = {

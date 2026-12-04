@@ -24,6 +24,64 @@ let
     winbox = pkgs.callPackage ../pkgs/winbox.nix {};
   };
 
+  username = config.willos.local.username;
+
+  # Apps Global que precisam de mais que o pacote (serviço, firewall, grupos,
+  # atalho). Quando ativos, aplicam `config` em vez de só instalar o pacote;
+  # `package` é o que o Center usa para reconhecer o atalho instalado.
+  modular = {
+    steam = {
+      package = config.programs.steam.package;
+      config = {
+        programs.steam = {
+          enable = true;
+          remotePlay.openFirewall = true;
+          dedicatedServer.openFirewall = true;
+          localNetworkGameTransfers.openFirewall = true;
+        };
+        # Perfil de desempenho para jogos (Steam/Proton).
+        programs.gamemode.enable = true;
+      };
+    };
+
+    # Máquinas virtuais: KVM/QEMU + libvirt + virt-manager.
+    virt-manager = {
+      package = config.programs.virt-manager.package;
+      config = {
+        virtualisation.libvirtd = {
+          enable = true;
+          qemu = {
+            package = pkgs.qemu_kvm;
+            runAsRoot = true;
+            swtpm.enable = true;
+          };
+        };
+        virtualisation.spiceUSBRedirection.enable = true;
+        programs.virt-manager.enable = true;
+        users.users.${username}.extraGroups = [ "libvirtd" "kvm" ];
+        environment.systemPackages = with pkgs; [ spice spice-gtk spice-protocol virtio-win ];
+      };
+    };
+
+    # Monitores: edita ~/.config/hypr/monitors.conf.
+    nwg-displays = {
+      package = pkgs.nwg-displays;
+      config.home-manager.users.${username} = {
+        home.packages = [ pkgs.nwg-displays ];
+        xdg.desktopEntries.nwg-displays = {
+          name = "Monitores";
+          genericName = "Configuração de monitores";
+          comment = "Ajuste a posição, resolução, escala e orientação das telas";
+          exec = "${pkgs.nwg-displays}/bin/nwg-displays";
+          icon = "nwg-displays";
+          terminal = false;
+          categories = [ "Settings" "HardwareSettings" ];
+          settings.Keywords = "monitores;telas;resolução;escala;displays;monitors;resolution;scale;";
+        };
+      };
+    };
+  };
+
   resolve = name:
     let path = lib.splitString "." name;
     in custom.${name} or (
@@ -33,12 +91,15 @@ let
   enabled = scope:
     builtins.filter (n: !(builtins.elem n (disabled.${scope} or []))) (global.${scope} or []);
 
-  packagesFor = scope: map resolve (enabled scope);
+  isModular = n: modular ? ${n};
+  enabledModular = builtins.filter isModular (enabled "system" ++ enabled "user");
+
+  packagesFor = scope: map resolve (builtins.filter (n: !isModular n) (enabled scope));
 
   # Caminho no /nix/store de cada app, para o Center saber quem instalou o quê.
   outPathsFor = scope: lib.listToAttrs (map (n: {
     name = "global:${scope}:${n}";
-    value = builtins.unsafeDiscardStringContext (toString (resolve n).outPath);
+    value = builtins.unsafeDiscardStringContext (toString (if isModular n then modular.${n}.package else resolve n).outPath);
   }) (enabled scope));
 in
 {
@@ -49,11 +110,13 @@ in
     description = "Mapa <origem>:<escopo>:<nome> → outPath, lido pelo willosctl.";
   };
 
-  config = {
-    willos.apps.outPaths = outPathsFor "system" // outPathsFor "user";
+  config = lib.mkMerge ([
+    {
+      willos.apps.outPaths = outPathsFor "system" // outPathsFor "user";
 
-    environment.systemPackages = packagesFor "system";
+      environment.systemPackages = packagesFor "system";
 
-    home-manager.users.${config.willos.local.username}.home.packages = packagesFor "user";
-  };
+      home-manager.users.${username}.home.packages = packagesFor "user";
+    }
+  ] ++ map (n: modular.${n}.config) enabledModular);
 }
