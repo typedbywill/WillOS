@@ -158,7 +158,9 @@ Rectangle {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Gravadas só neste computador (willos-center.json). O sistema muda ao aplicar."
+                    text: Center.changes.some(c => c.where === "global")
+                        ? "Inclui mudanças Global: ao aplicar, o rebuild envia o apps.json para todas as máquinas WillOS."
+                        : "Gravadas só neste computador (willos-center.json). O sistema muda ao aplicar."
                     muted: true
                     size: 12
                 }

@@ -12,12 +12,37 @@ Item {
     property string view: "installed"
     property var confirm
 
-    // Flatpak sai na hora (pede confirmação); nix/flake sai no próximo rebuild.
+    // Global: o app é da base pública → pergunta se sai de todo WillOS ou só daqui.
+    // Flatpak sai na hora (pede confirmação); o resto sai no próximo rebuild.
     function uninstall(managed: var, name: string): void {
-        if (managed?.kind === "flatpak")
+        if (managed?.kind === "global")
+            confirm.choose(`Remover ${name}?`,
+                "Global: sai da base pública e de todas as máquinas WillOS (o rebuild envia a mudança).\nLocal: sai só deste computador; as outras máquinas continuam com ele.",
+                "Global", () => Center.removeGlobal(managed.ref, managed.scope, "global"),
+                "Local", () => Center.removeGlobal(managed.ref, managed.scope, "local"));
+        else if (managed?.kind === "flatpak")
             confirm.open(`Desinstalar ${name}?`, "O aplicativo é removido agora da sua conta. Os dados em ~/.var/app continuam lá, caso você reinstale.", "Desinstalar", true, () => Center.flatpakUninstall(managed.ref));
         else
             Center.removeApp(managed);
+    }
+
+    // Cancela uma instalação que ainda está na fila.
+    function cancel(managed: var): void {
+        if (managed.kind === "global")
+            Center.removeGlobal(managed.ref, managed.scope, "global");
+        else
+            Center.removeApp(managed);
+    }
+
+    // Desfaz uma remoção que ainda está na fila.
+    function undo(app: var): void {
+        const m = app.managed;
+        if (app.removing === "global")
+            Center.addGlobal(m.ref, m.scope);
+        else if (m.kind === "global")
+            Center.enableLocal(m.ref, m.scope);
+        else if (m.kind === "pkg")
+            Center.addPackage(m.ref, m.scope);
     }
 
     readonly property var flatpakField: Center.machine?.fields?.find(f => f.key === "flatpak.enable") ?? null
@@ -25,13 +50,23 @@ Item {
 
     function originLabel(app: var): string {
         const m = app.managed;
+        if (m?.kind === "global")
+            return "Global";
         if (m?.kind === "flatpak")
-            return m.scope === "system" ? "Flatpak · sistema" : "Flatpak";
+            return m.scope === "system" ? "Flatpak · sistema" : "Local · Flatpak";
         if (m?.kind === "flake")
-            return "Flake";
+            return "Local · flake";
         if (m)
-            return m.scope === "system" ? "Sistema" : "Usuário";
-        return app.source === "flatpak" ? "Flatpak · sistema" : "Base";
+            return "Local";
+        return app.source === "flatpak" ? "Flatpak · sistema" : "Núcleo";
+    }
+
+    function statusLabel(app: var): string {
+        if (app.disabled)
+            return app.pending ? "volta no rebuild" : "removido daqui";
+        if (app.removing)
+            return `remoção ${app.removing === "global" ? "global" : "local"} pendente`;
+        return app.pending ? "pendente" : "";
     }
 
     ColumnLayout {
@@ -40,7 +75,7 @@ Item {
 
         PageHeader {
             title: "Aplicativos"
-            subtitle: "Programas com interface desta máquina: abra, instale do nixpkgs ou do Flathub, ou traga um flake próprio."
+            subtitle: "Global vale para todo WillOS (base pública); Local só para este computador."
 
             Segmented {
                 value: root.view
@@ -68,9 +103,12 @@ Item {
                 readonly property var items: {
                     const q = filter.trim().toLowerCase();
                     return Center.apps.filter(a => {
-                        if (show === "mine" && !a.managed)
+                        const kind = a.managed?.kind;
+                        if (show === "global" && kind !== "global")
                             return false;
-                        if (show === "base" && a.managed)
+                        if (show === "local" && (!kind || kind === "global"))
+                            return false;
+                        if (show === "core" && kind)
                             return false;
                         return !q || a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q) || (a.comment ?? "").toLowerCase().includes(q);
                     });
@@ -93,8 +131,9 @@ Item {
                         value: installedCard.show
                         options: [
                             { value: "all", label: "Todos" },
-                            { value: "mine", label: "Do Center" },
-                            { value: "base", label: "Da base" }
+                            { value: "global", label: "Global" },
+                            { value: "local", label: "Local" },
+                            { value: "core", label: "Núcleo" }
                         ]
                         onPicked: v => installedCard.show = v
                     }
@@ -112,7 +151,7 @@ Item {
                     size: 12
                     wrapMode: Text.WordWrap
                     text: Center.loadingApps && !Center.apps.length ? "Carregando…"
-                        : `${installedCard.items.length} aplicativo(s). Os marcados com cadeado são da base pública (configuration.nix / home.nix) e valem para todo WillOS; os do Center podem ser removidos aqui.`
+                        : `${installedCard.items.length} aplicativo(s). Núcleo (cadeado) é o próprio desktop do WillOS e só muda em configuration.nix / home.nix.`
                 }
 
                 ListView {
@@ -137,32 +176,62 @@ Item {
 
                         Chip {
                             text: root.originLabel(appItem.modelData)
-                            tint: appItem.modelData?.managed ? Theme.primary : Theme.fgMuted
+                            tint: appItem.modelData?.managed?.kind === "global" ? Theme.primary : appItem.modelData?.managed ? Theme.tertiary : Theme.fgMuted
                             implicitHeight: 24
                         }
 
                         Chip {
-                            visible: !!appItem.modelData?.pending || !!appItem.modelData?.removing
-                            text: appItem.modelData?.removing ? "remoção pendente" : "pendente"
-                            tint: Theme.tertiary
+                            visible: text !== ""
+                            text: root.statusLabel(appItem.modelData)
+                            tint: appItem.modelData?.removing || (appItem.modelData?.disabled && !appItem.modelData?.pending) ? Theme.error : Theme.tertiary
                             implicitHeight: 24
                         }
 
                         Button {
-                            visible: !appItem.modelData?.pending
+                            visible: !appItem.modelData?.pending && !appItem.modelData?.disabled
                             kind: "tonal"
                             text: "Abrir"
                             icon: "open_in_new"
                             onClicked: Center.launchApp(appItem.modelData.id)
                         }
 
+                        // Instalado: remover (Global pergunta Global/Local)
                         Button {
-                            visible: !!appItem.modelData?.managed && !appItem.modelData?.removing
+                            visible: !!appItem.modelData?.managed && !appItem.modelData?.removing && !appItem.modelData?.pending && !appItem.modelData?.disabled
                             enabled: !Center.jobRunning
                             kind: "danger"
-                            text: appItem.modelData?.pending ? "Cancelar" : appItem.modelData?.managed?.kind === "flatpak" ? "Desinstalar" : "Remover"
-                            icon: appItem.modelData?.pending ? "close" : "delete"
+                            text: appItem.modelData?.managed?.kind === "flatpak" ? "Desinstalar" : "Remover"
+                            icon: "delete"
                             onClicked: root.uninstall(appItem.modelData.managed, appItem.modelData.name)
+                        }
+
+                        // Instalação na fila: cancelar
+                        Button {
+                            visible: !!appItem.modelData?.pending && !appItem.modelData?.disabled
+                            kind: "danger"
+                            text: "Cancelar"
+                            icon: "close"
+                            onClicked: root.cancel(appItem.modelData.managed)
+                        }
+
+                        // Remoção na fila: desfazer
+                        Button {
+                            visible: !!appItem.modelData?.removing && appItem.modelData?.managed?.kind !== "flake"
+                            kind: "tonal"
+                            text: "Desfazer"
+                            icon: "undo"
+                            onClicked: root.undo(appItem.modelData)
+                        }
+
+                        // Removido só daqui: reativar (ou desfazer a reativação)
+                        Button {
+                            visible: !!appItem.modelData?.disabled
+                            kind: "tonal"
+                            text: appItem.modelData?.pending ? "Desfazer" : "Reativar aqui"
+                            icon: appItem.modelData?.pending ? "undo" : "restart_alt"
+                            onClicked: appItem.modelData?.pending
+                                ? Center.removeGlobal(appItem.modelData.managed.ref, appItem.modelData.managed.scope, "local")
+                                : Center.enableLocal(appItem.modelData.managed.ref, appItem.modelData.managed.scope)
                         }
 
                         // Apps da base (ou Flatpak do sistema) não saem pelo Center.
@@ -185,17 +254,22 @@ Item {
 
                 property string source: "nix"
                 property string scope: "user"
+                property string where: "local"
                 property string query
                 property var results: []
                 property int total: 0
                 property bool searching: false
                 property int searchId: 0
 
+                // attr -> { where: global|local, scope }
                 readonly property var installedNix: {
                     const set = {};
-                    for (const s of ["system", "user"])
+                    for (const s of ["system", "user"]) {
                         for (const p of (Center.packages[s] ?? []))
-                            set[p.name] = s;
+                            set[p.name] = { where: "local", scope: s };
+                        for (const n of (Center.base[s]?.global ?? []))
+                            set[n] = { where: "global", scope: s };
+                    }
                     return set;
                 }
                 readonly property bool flathubBlocked: source === "flathub" && !Center.flatpakAvailable
@@ -254,6 +328,16 @@ Item {
 
                     Segmented {
                         visible: store.source === "nix"
+                        value: store.where
+                        options: [
+                            { value: "local", label: "Local", icon: "computer" },
+                            { value: "global", label: "Global", icon: "public" }
+                        ]
+                        onPicked: v => store.where = v
+                    }
+
+                    Segmented {
+                        visible: store.source === "nix"
                         value: store.scope
                         options: [
                             { value: "user", label: "Usuário", icon: "person" },
@@ -279,7 +363,9 @@ Item {
                     size: 12
                     wrapMode: Text.WordWrap
                     text: store.searching ? (store.source === "nix" ? "Buscando… a primeira busca avalia o nixpkgs inteiro e pode levar ~30 s." : "Buscando no Flathub…")
-                        : store.query.trim().length < 2 ? (store.source === "nix" ? "Apps do nixpkgs entram na fila e são instalados no próximo rebuild." : "Apps do Flathub são instalados na hora, só para a sua conta, sem rebuild.")
+                        : store.query.trim().length < 2 ? (store.source !== "nix" ? "Apps do Flathub são instalados na hora, só nesta máquina e para a sua conta, sem rebuild."
+                            : store.where === "global" ? "Global: o app entra na base pública e chega a todas as máquinas WillOS no próximo rebuild/sync."
+                            : "Local: o app é instalado só neste computador, no próximo rebuild.")
                         : store.total > store.results.length ? `${store.total} resultados, mostrando os ${store.results.length} mais relevantes`
                         : `${store.total} resultado(s)`
                 }
@@ -341,7 +427,8 @@ Item {
 
                         required property var modelData
                         readonly property bool isNix: store.source === "nix"
-                        readonly property string where: isNix ? (store.installedNix[modelData.attr] ?? "") : (modelData.installed ?? "")
+                        readonly property var nixInfo: isNix ? (store.installedNix[modelData.attr] ?? null) : null
+                        readonly property string where: isNix ? (nixInfo?.where ?? "") : (modelData.installed ?? "")
 
                         width: storeList.width
                         iconName: isNix ? "" : (modelData.id ?? "")
@@ -352,7 +439,8 @@ Item {
 
                         Chip {
                             visible: storeRow.where !== ""
-                            text: storeRow.where === "system" ? "no sistema" : storeRow.isNix ? "no usuário" : "instalado"
+                            text: !storeRow.isNix ? (storeRow.where === "system" ? "Flatpak · sistema" : "Local · Flatpak")
+                                : storeRow.where === "global" ? "Global" : "Local"
                             icon: "check"
                             tint: Theme.success
                         }
@@ -363,7 +451,8 @@ Item {
                             kind: "danger"
                             text: storeRow.isNix ? "Remover" : "Desinstalar"
                             icon: "delete"
-                            onClicked: storeRow.isNix ? Center.removePackage(storeRow.modelData.attr, storeRow.where)
+                            onClicked: storeRow.isNix
+                                ? root.uninstall({ kind: storeRow.where === "global" ? "global" : "pkg", ref: storeRow.modelData.attr, scope: storeRow.nixInfo.scope }, storeRow.modelData.attr)
                                 : root.uninstall({ kind: "flatpak", ref: storeRow.modelData.id }, storeRow.modelData.name)
                         }
 
@@ -371,9 +460,11 @@ Item {
                             visible: storeRow.where === ""
                             enabled: storeRow.isNix || !Center.jobRunning
                             kind: "tonal"
-                            text: storeRow.isNix ? "Adicionar" : "Instalar"
-                            icon: storeRow.isNix ? "add" : "download"
-                            onClicked: storeRow.isNix ? Center.addPackage(storeRow.modelData.attr, store.scope) : Center.flatpakInstall(storeRow.modelData.id)
+                            text: !storeRow.isNix ? "Instalar" : store.where === "global" ? "Adicionar (Global)" : "Adicionar (Local)"
+                            icon: !storeRow.isNix ? "download" : store.where === "global" ? "public" : "add"
+                            onClicked: !storeRow.isNix ? Center.flatpakInstall(storeRow.modelData.id)
+                                : store.where === "global" ? Center.addGlobal(storeRow.modelData.attr, store.scope)
+                                : Center.addPackage(storeRow.modelData.attr, store.scope)
                         }
                     }
                 }
