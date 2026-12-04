@@ -1,23 +1,25 @@
 diff --git a/modules/emptyworkspace/Content.qml b/modules/emptyworkspace/Content.qml
 new file mode 100644
-index 0000000..0247cfd
+index 0000000..c1ed33c
 --- /dev/null
 +++ b/modules/emptyworkspace/Content.qml
-@@ -0,0 +1,657 @@
+@@ -0,0 +1,621 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
++import QtQuick.Effects
 +import QtQuick.Layouts
 +import Quickshell
 +import Quickshell.Hyprland
 +import Quickshell.Widgets
 +import Caelestia.Config
 +import qs.components
-+import qs.components.effects
 +import qs.services
 +import qs.utils
 +import qs.modules.launcher.services
 +
++// Conteúdo espalhado pela tela, sem fundo: saudação e apps no centro,
++// janelas abertas à esquerda e arquivos recentes à direita.
 +Item {
 +    id: root
 +
@@ -25,9 +27,10 @@ index 0000000..0247cfd
 +    required property HyprlandWorkspace workspace
 +    required property ScreenState screenState
 +    required property var recentFiles
-+    required property var clipboard
 +
-+    property string copiedId
++    property int activeDrags: 0
++    readonly property alias regions: regionsObj
++    readonly property bool wide: width >= 1280
 +
 +    signal dismissed
 +
@@ -42,15 +45,13 @@ index 0000000..0247cfd
 +    // a objetos já destruídos quando a janela fecha.
 +    readonly property var otherWindows: {
 +        const ws = root.workspace;
-+        return Hypr.toplevels.values.filter(t => t && t.workspace && t.workspace !== ws && t.workspace.id > 0 && !t.workspace.name.startsWith("special:") && !Hypr.isToplevelIgnored(t)).sort((a, b) => (a.lastIpcObject.focusHistoryID ?? 99) - (b.lastIpcObject.focusHistoryID ?? 99)).slice(0, 4).map(t => ({
++        return Hypr.toplevels.values.filter(t => t && t.workspace && t.workspace !== ws && t.workspace.id > 0 && !t.workspace.name.startsWith("special:") && !Hypr.isToplevelIgnored(t)).sort((a, b) => (a.lastIpcObject.focusHistoryID ?? 99) - (b.lastIpcObject.focusHistoryID ?? 99)).slice(0, 5).map(t => ({
 +                    address: root.windowAddress(t.address),
 +                    title: t.title || t.lastIpcObject.class || "",
 +                    cls: t.lastIpcObject.class ?? "",
 +                    wsName: t.workspace?.name ?? "?"
 +                }));
 +    }
-+
-+    property int activeDrags: 0
 +
 +    readonly property string greeting: {
 +        const h = Time.hours;
@@ -79,8 +80,6 @@ index 0000000..0247cfd
 +    }
 +
 +    function fileIcon(mime: string): string {
-+        if (mime === "inode/directory")
-+            return "folder";
 +        if (mime.startsWith("image/"))
 +            return "image";
 +        if (mime.startsWith("video/"))
@@ -91,7 +90,9 @@ index 0000000..0247cfd
 +            return "picture_as_pdf";
 +        if (mime.includes("zip") || mime.includes("tar") || mime.includes("compressed"))
 +            return "folder_zip";
-+        if (mime.startsWith("text/") || mime.includes("json") || mime.includes("xml"))
++        if (mime.includes("sheet") || mime.includes("excel") || mime.includes("csv"))
++            return "table_chart";
++        if (mime.startsWith("text/") || mime.includes("json") || mime.includes("xml") || mime.includes("document"))
 +            return "description";
 +        return "draft";
 +    }
@@ -100,113 +101,102 @@ index 0000000..0247cfd
 +        Quickshell.execDetached(["uwsm", "app", "--", ...cmd]);
 +    }
 +
-+    implicitWidth: 860
-+    implicitHeight: panel.implicitHeight
++    Region {
++        id: regionsObj
 +
-+    opacity: shown ? 1 : 0
-+    scale: shown ? 1 : 0.94
-+    visible: opacity > 0
++        item: hero
 +
-+    Behavior on opacity {
-+        Anim {
-+            type: Anim.DefaultEffects
++        Region {
++            item: root.wide && root.otherWindows.length > 0 ? leftCol : null
++        }
++        Region {
++            item: root.wide && root.recentFiles.length > 0 ? rightCol : null
++        }
++        Region {
++            item: closeBtn
 +        }
 +    }
 +
-+    Behavior on scale {
-+        Anim {
-+            type: Anim.DefaultSpatial
++    Item {
++        id: scene
++
++        anchors.fill: parent
++        anchors.margins: 56
++
++        opacity: root.shown ? 1 : 0
++        visible: opacity > 0
++
++        transform: Translate {
++            y: root.shown ? 0 : 18
++
++            Behavior on y {
++                Anim {
++                    type: Anim.DefaultSpatial
++                }
++            }
 +        }
-+    }
 +
-+    Timer {
-+        id: copiedReset
++        Behavior on opacity {
++            Anim {
++                type: Anim.DefaultEffects
++            }
++        }
 +
-+        interval: 1500
-+        onTriggered: root.copiedId = ""
-+    }
++        // Sombra suave em tudo para manter a leitura sobre qualquer wallpaper.
++        layer.enabled: visible
++        layer.effect: MultiEffect {
++            shadowEnabled: true
++            shadowColor: "black"
++            shadowOpacity: 1
++            shadowBlur: 1
++            shadowVerticalOffset: 1
++            blurMax: 24
++        }
 +
-+    Elevation {
-+        anchors.fill: panel
-+        radius: panel.radius
-+        level: 3
-+    }
-+
-+    StyledRect {
-+        id: panel
-+
-+        anchors.left: parent.left
-+        anchors.right: parent.right
-+        implicitHeight: layout.implicitHeight + Tokens.padding.extraLarge * 2
-+
-+        radius: Tokens.rounding.extraLarge
-+        color: Colours.transparency.enabled ? Qt.alpha(Colours.palette.m3surface, Colours.transparency.base * 0.8) : Colours.palette.m3surface
-+        border.width: 1
-+        border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.45)
-+
++        // Centro: saudação, apps e ações
 +        ColumnLayout {
-+            id: layout
++            id: hero
 +
-+            anchors.left: parent.left
-+            anchors.right: parent.right
-+            anchors.top: parent.top
-+            anchors.margins: Tokens.padding.extraLarge
-+            spacing: Tokens.spacing.large
++            anchors.centerIn: parent
++            anchors.verticalCenterOffset: -parent.height * 0.04
++            spacing: 0
 +
-+            // Cabeçalho
++            StyledText {
++                Layout.alignment: Qt.AlignHCenter
++                text: root.greeting
++                font: Tokens.font.clock.size(Tokens.font.headline.medium.pointSize * 2.2).weight(Font.Bold).build()
++                color: Colours.palette.m3primary
++            }
++
++            StyledText {
++                Layout.alignment: Qt.AlignHCenter
++                Layout.topMargin: Tokens.spacing.extraSmall
++                text: `Workspace ${root.workspace?.name ?? ""} livre — por onde começamos?`
++                font: Tokens.font.body.large
++                color: Colours.palette.m3onSurface
++                opacity: 0.85
++            }
++
 +            RowLayout {
-+                Layout.fillWidth: true
-+                spacing: Tokens.spacing.medium
++                Layout.alignment: Qt.AlignHCenter
++                Layout.topMargin: Tokens.spacing.extraLarge * 1.5
++                spacing: Tokens.spacing.small
 +
-+                StyledRect {
-+                    implicitWidth: 48
-+                    implicitHeight: 48
-+                    radius: Tokens.rounding.large
-+                    color: Colours.palette.m3primaryContainer
++                Repeater {
++                    model: root.frequentApps
 +
-+                    MaterialIcon {
-+                        anchors.centerIn: parent
-+                        text: "space_dashboard"
-+                        color: Colours.palette.m3onPrimaryContainer
-+                        font: Tokens.font.icon.large
-+                        fill: 1
-+                    }
-+                }
-+
-+                ColumnLayout {
-+                    Layout.fillWidth: true
-+                    spacing: 0
-+
-+                    StyledText {
-+                        text: `${root.greeting}!`
-+                        font: Tokens.font.title.large
-+                        color: Colours.palette.m3primary
-+                    }
-+
-+                    StyledText {
-+                        Layout.fillWidth: true
-+                        text: `O workspace ${root.workspace?.name ?? ""} está livre. Por onde começamos?`
-+                        color: Colours.palette.m3onSurfaceVariant
-+                        font: Tokens.font.body.medium
-+                        elide: Text.ElideRight
-+                    }
-+                }
-+
-+                SmallButton {
-+                    icon: "close"
-+                    onClicked: root.dismissed()
++                    AppTile {}
 +                }
 +            }
 +
-+            // Ações rápidas
 +            RowLayout {
-+                Layout.fillWidth: true
++                Layout.alignment: Qt.AlignHCenter
++                Layout.topMargin: Tokens.spacing.large
 +                spacing: Tokens.spacing.small
 +
 +                ActionChip {
 +                    icon: "apps"
 +                    label: "Aplicativos"
-+                    primary: true
 +                    onClicked: {
 +                        if (root.screenState)
 +                            root.screenState.launcher = true;
@@ -241,196 +231,169 @@ index 0000000..0247cfd
 +                    onClicked: Quickshell.execDetached(["caelestia", "wallpaper", "-r"])
 +                }
 +            }
-+
-+            // Colunas
-+            RowLayout {
-+                Layout.fillWidth: true
-+                spacing: Tokens.spacing.large
-+
-+                ColumnLayout {
-+                    Layout.fillWidth: true
-+                    Layout.preferredWidth: 1
-+                    Layout.alignment: Qt.AlignTop
-+                    spacing: Tokens.spacing.large
-+
-+                    Section {
-+                        title: "Apps frequentes"
-+                        icon: "bolt"
-+                        visible: root.frequentApps.length > 0
-+
-+                        GridLayout {
-+                            Layout.fillWidth: true
-+                            columns: 3
-+                            rowSpacing: Tokens.spacing.extraSmall
-+                            columnSpacing: Tokens.spacing.extraSmall
-+
-+                            Repeater {
-+                                model: root.frequentApps
-+
-+                                AppTile {}
-+                            }
-+                        }
-+                    }
-+
-+                    Section {
-+                        title: "Janelas em outros workspaces"
-+                        icon: "select_window"
-+                        visible: root.otherWindows.length > 0
-+
-+                        Repeater {
-+                            model: root.otherWindows
-+
-+                            ListRow {
-+                                id: winRow
-+
-+                                required property var modelData
-+
-+                                title: modelData.title
-+                                subtitle: `Workspace ${modelData.wsName} · ${modelData.cls}`
-+                                iconSource: Icons.getAppIcon(modelData.cls, "image-missing")
-+                                onClicked: Hypr.dispatch(`focuswindow address:${winRow.modelData.address}`)
-+
-+                                SmallButton {
-+                                    icon: "move_down"
-+                                    onClicked: {
-+                                        if (root.workspace)
-+                                            Hypr.dispatch(`movetoworkspace ${root.workspace.id},address:${winRow.modelData.address}`);
-+                                    }
-+                                }
-+                            }
-+                        }
-+                    }
-+                }
-+
-+                ColumnLayout {
-+                    Layout.fillWidth: true
-+                    Layout.preferredWidth: 1
-+                    Layout.alignment: Qt.AlignTop
-+                    spacing: Tokens.spacing.large
-+
-+                    Section {
-+                        title: "Arquivos recentes"
-+                        icon: "history"
-+                        hint: "arraste para um app"
-+                        visible: root.recentFiles.length > 0
-+
-+                        Repeater {
-+                            model: root.recentFiles
-+
-+                            ListRow {
-+                                id: fileRow
-+
-+                                required property var modelData
-+
-+                                title: modelData.name
-+                                subtitle: `${Paths.shortenHome(modelData.path.slice(0, modelData.path.length - modelData.name.length - 1)) || "/"} · ${root.relativeTime(modelData.time)}`
-+                                symbol: root.fileIcon(modelData.mime)
-+                                thumb: modelData.mime.startsWith("image/") ? modelData.href : ""
-+                                dragUri: modelData.href
-+                                onClicked: root.run(["xdg-open", fileRow.modelData.href])
-+
-+                                SmallButton {
-+                                    icon: "folder_open"
-+                                    onClicked: root.run(["xdg-open", fileRow.modelData.href.slice(0, fileRow.modelData.href.lastIndexOf("/"))])
-+                                }
-+                            }
-+                        }
-+                    }
-+
-+                    Section {
-+                        title: "Área de transferência"
-+                        icon: "content_paste"
-+                        hint: "clique para copiar"
-+                        visible: root.clipboard.length > 0
-+
-+                        Repeater {
-+                            model: root.clipboard.slice(0, 4)
-+
-+                            ListRow {
-+                                id: clipRow
-+
-+                                required property var modelData
-+
-+                                title: modelData.text
-+                                subtitle: modelData.image ? "Imagem" : ""
-+                                symbol: root.copiedId === modelData.id ? "check" : (modelData.image ? "image" : "notes")
-+                                thumb: root.copiedId === modelData.id ? "" : modelData.file
-+                                onClicked: {
-+                                    Quickshell.execDetached(["sh", "-c", "cliphist decode \"$1\" | wl-copy", "sh", clipRow.modelData.id]);
-+                                    root.copiedId = clipRow.modelData.id;
-+                                    copiedReset.restart();
-+                                }
-+                            }
-+                        }
-+                    }
-+                }
-+            }
-+
-+            StyledText {
-+                Layout.alignment: Qt.AlignHCenter
-+                text: "Super + Alt + H mostra ou oculta este painel"
-+                color: Colours.palette.m3outline
-+                font: Tokens.font.label.small
-+            }
 +        }
-+    }
 +
-+    component Section: StyledRect {
-+        id: section
-+
-+        property string title
-+        property string icon
-+        property string hint
-+        default property alias content: body.data
-+
-+        Layout.fillWidth: true
-+        implicitHeight: sectionLayout.implicitHeight + Tokens.padding.large * 2
-+
-+        radius: Tokens.rounding.large
-+        color: Colours.tPalette.m3surfaceContainer
-+
++        // Esquerda: janelas abertas em outros workspaces
 +        ColumnLayout {
-+            id: sectionLayout
++            id: leftCol
 +
 +            anchors.left: parent.left
++            anchors.leftMargin: Tokens.padding.extraLarge
++            anchors.verticalCenter: hero.verticalCenter
++            width: 340
++            visible: root.wide && root.otherWindows.length > 0
++            spacing: Tokens.spacing.extraSmall
++
++            GroupHeader {
++                icon: "select_window"
++                text: "Continuar"
++            }
++
++            Repeater {
++                model: root.otherWindows
++
++                ListRow {
++                    id: winRow
++
++                    required property var modelData
++
++                    title: modelData.title
++                    subtitle: `Workspace ${modelData.wsName} · ${modelData.cls}`
++                    iconSource: Icons.getAppIcon(modelData.cls, "image-missing")
++                    onClicked: Hypr.dispatch(`focuswindow address:${winRow.modelData.address}`)
++
++                    SmallButton {
++                        icon: "move_down"
++                        opacity: winRow.hovered ? 1 : 0
++                        onClicked: {
++                            if (root.workspace)
++                                Hypr.dispatch(`movetoworkspace ${root.workspace.id},address:${winRow.modelData.address}`);
++                        }
++                    }
++                }
++            }
++        }
++
++        // Direita: arquivos recentes (arrastáveis)
++        ColumnLayout {
++            id: rightCol
++
 +            anchors.right: parent.right
++            anchors.rightMargin: Tokens.padding.extraLarge
++            anchors.verticalCenter: hero.verticalCenter
++            width: 340
++            visible: root.wide && root.recentFiles.length > 0
++            spacing: Tokens.spacing.extraSmall
++
++            GroupHeader {
++                icon: "history"
++                text: "Recentes"
++                hint: "arraste para um app"
++            }
++
++            Repeater {
++                model: root.recentFiles
++
++                ListRow {
++                    id: fileRow
++
++                    required property var modelData
++
++                    title: modelData.name
++                    subtitle: `${Paths.shortenHome(modelData.path.slice(0, modelData.path.length - modelData.name.length - 1)) || "/"} · ${root.relativeTime(modelData.time)}`
++                    symbol: root.fileIcon(modelData.mime)
++                    thumb: modelData.mime.startsWith("image/") && !modelData.mime.includes("svg") ? modelData.href : ""
++                    dragUri: modelData.href
++                    onClicked: root.run(["xdg-open", fileRow.modelData.href])
++
++                    SmallButton {
++                        icon: "folder_open"
++                        opacity: fileRow.hovered ? 1 : 0
++                        onClicked: root.run(["xdg-open", fileRow.modelData.href.slice(0, fileRow.modelData.href.lastIndexOf("/"))])
++                    }
++                }
++            }
++        }
++
++        // Canto: ocultar
++        Item {
++            id: closeBtn
++
 +            anchors.top: parent.top
-+            anchors.margins: Tokens.padding.large
-+            spacing: Tokens.spacing.small
++            anchors.right: parent.right
++            implicitWidth: closeRow.implicitWidth + Tokens.padding.large * 2
++            implicitHeight: closeRow.implicitHeight + Tokens.padding.small * 2
++
++            StateLayer {
++                radius: Tokens.rounding.full
++                onClicked: root.dismissed()
++            }
 +
 +            RowLayout {
-+                Layout.fillWidth: true
++                id: closeRow
++
++                anchors.centerIn: parent
 +                spacing: Tokens.spacing.small
 +
 +                MaterialIcon {
-+                    text: section.icon
-+                    color: Colours.palette.m3primary
-+                    font: Tokens.font.icon.small
-+                    fill: 1
-+                }
-+
-+                StyledText {
-+                    Layout.fillWidth: true
-+                    text: section.title
-+                    font: Tokens.font.title.small
++                    text: "visibility_off"
 +                    color: Colours.palette.m3onSurface
-+                    elide: Text.ElideRight
++                    font: Tokens.font.icon.small
 +                }
 +
 +                StyledText {
-+                    visible: section.hint !== ""
-+                    text: section.hint
++                    text: "Ocultar sugestões"
++                    color: Colours.palette.m3onSurface
 +                    font: Tokens.font.label.small
-+                    color: Colours.palette.m3outline
 +                }
 +            }
++        }
 +
-+            ColumnLayout {
-+                id: body
++        StyledText {
++            anchors.bottom: parent.bottom
++            anchors.horizontalCenter: parent.horizontalCenter
++            text: "Super + Alt + H mostra ou oculta as sugestões"
++            color: Colours.palette.m3onSurface
++            opacity: 0.55
++            font: Tokens.font.label.small
++        }
++    }
 +
-+                Layout.fillWidth: true
-+                spacing: 0
-+            }
++    component GroupHeader: RowLayout {
++        id: header
++
++        property string icon
++        property string text
++        property string hint
++
++        Layout.fillWidth: true
++        Layout.leftMargin: Tokens.padding.small
++        Layout.bottomMargin: Tokens.spacing.extraSmall
++        spacing: Tokens.spacing.small
++
++        MaterialIcon {
++            text: header.icon
++            color: Colours.palette.m3primary
++            font: Tokens.font.icon.small
++            fill: 1
++        }
++
++        StyledText {
++            text: header.text.toUpperCase()
++            font: Tokens.font.label.small
++            color: Colours.palette.m3primary
++        }
++
++        Item {
++            Layout.fillWidth: true
++        }
++
++        StyledText {
++            visible: header.hint !== ""
++            text: header.hint
++            font: Tokens.font.label.small
++            color: Colours.palette.m3onSurface
++            opacity: 0.6
 +        }
 +    }
 +
@@ -439,11 +402,11 @@ index 0000000..0247cfd
 +
 +        required property var modelData
 +
-+        Layout.fillWidth: true
++        implicitWidth: 104
 +        implicitHeight: tileCol.implicitHeight + Tokens.padding.medium * 2
 +
 +        StateLayer {
-+            radius: Tokens.rounding.medium
++            radius: Tokens.rounding.large
 +            onClicked: Apps.launch(tile.modelData.entry)
 +        }
 +
@@ -452,12 +415,12 @@ index 0000000..0247cfd
 +
 +            anchors.centerIn: parent
 +            width: parent.width - Tokens.padding.small * 2
-+            spacing: Tokens.spacing.extraSmall
++            spacing: Tokens.spacing.small
 +
 +            IconImage {
 +                Layout.alignment: Qt.AlignHCenter
 +                asynchronous: true
-+                implicitSize: 40
++                implicitSize: 56
 +                source: Quickshell.iconPath(tile.modelData.entry?.icon ?? "", "image-missing")
 +            }
 +
@@ -466,6 +429,7 @@ index 0000000..0247cfd
 +                horizontalAlignment: Text.AlignHCenter
 +                text: tile.modelData.name ?? ""
 +                font: Tokens.font.body.small
++                color: Colours.palette.m3onSurface
 +                elide: Text.ElideRight
 +            }
 +        }
@@ -480,13 +444,14 @@ index 0000000..0247cfd
 +        property string iconSource
 +        property string thumb
 +        property string dragUri
-+        default property alias trailing: trailingRow.data
++        readonly property bool hovered: rowState.containsMouse
 +        readonly property bool thumbReady: thumb !== "" && thumbImg.status === Image.Ready
++        default property alias trailing: trailingRow.data
 +
 +        signal clicked
 +
 +        Layout.fillWidth: true
-+        implicitHeight: 48
++        implicitHeight: 52
 +
 +        Item {
 +            id: dragProxy
@@ -504,7 +469,7 @@ index 0000000..0247cfd
 +        StateLayer {
 +            id: rowState
 +
-+            radius: Tokens.rounding.medium
++            radius: Tokens.rounding.large
 +            drag.target: row.dragUri !== "" ? dragProxy : null
 +            onClicked: row.clicked()
 +            onReleased: {
@@ -520,21 +485,15 @@ index 0000000..0247cfd
 +            spacing: Tokens.spacing.medium
 +
 +            Item {
-+                implicitWidth: 34
-+                implicitHeight: 34
++                implicitWidth: 36
++                implicitHeight: 36
 +
-+                StyledRect {
-+                    anchors.fill: parent
++                MaterialIcon {
++                    anchors.centerIn: parent
 +                    visible: row.iconSource === "" && !row.thumbReady
-+                    radius: Tokens.rounding.small
-+                    color: Colours.palette.m3secondaryContainer
-+
-+                    MaterialIcon {
-+                        anchors.centerIn: parent
-+                        text: row.symbol
-+                        color: Colours.palette.m3onSecondaryContainer
-+                        font: Tokens.font.icon.small
-+                    }
++                    text: row.symbol
++                    color: Colours.palette.m3primary
++                    font: Tokens.font.icon.medium
 +                }
 +
 +                IconImage {
@@ -572,6 +531,7 @@ index 0000000..0247cfd
 +                    Layout.fillWidth: true
 +                    text: row.title
 +                    font: Tokens.font.body.medium
++                    color: Colours.palette.m3onSurface
 +                    elide: Text.ElideRight
 +                    maximumLineCount: 1
 +                }
@@ -581,7 +541,8 @@ index 0000000..0247cfd
 +                    visible: row.subtitle !== ""
 +                    text: row.subtitle
 +                    font: Tokens.font.body.small
-+                    color: Colours.palette.m3outline
++                    color: Colours.palette.m3onSurface
++                    opacity: 0.65
 +                    elide: Text.ElideMiddle
 +                    maximumLineCount: 1
 +                }
@@ -595,7 +556,7 @@ index 0000000..0247cfd
 +        }
 +    }
 +
-+    component SmallButton: StyledRect {
++    component SmallButton: Item {
 +        id: btn
 +
 +        property string icon
@@ -604,18 +565,22 @@ index 0000000..0247cfd
 +
 +        implicitWidth: 32
 +        implicitHeight: 32
-+        radius: Tokens.rounding.full
-+        color: "transparent"
++
++        Behavior on opacity {
++            Anim {
++                type: Anim.FastEffects
++            }
++        }
 +
 +        StateLayer {
-+            radius: btn.radius
++            radius: Tokens.rounding.full
 +            onClicked: btn.clicked()
 +        }
 +
 +        MaterialIcon {
 +            anchors.centerIn: parent
 +            text: btn.icon
-+            color: Colours.palette.m3onSurfaceVariant
++            color: Colours.palette.m3onSurface
 +            font: Tokens.font.icon.small
 +        }
 +    }
@@ -625,18 +590,18 @@ index 0000000..0247cfd
 +
 +        property string icon
 +        property string label
-+        property bool primary
 +
 +        signal clicked
 +
-+        Layout.fillWidth: true
-+        implicitHeight: chipRow.implicitHeight + Tokens.padding.medium * 2
++        implicitWidth: chipRow.implicitWidth + Tokens.padding.large * 2
++        implicitHeight: chipRow.implicitHeight + Tokens.padding.small * 2
 +        radius: Tokens.rounding.full
-+        color: primary ? Colours.palette.m3primary : Colours.tPalette.m3surfaceContainerHigh
++        color: "transparent"
++        border.width: 1
++        border.color: Qt.alpha(Colours.palette.m3onSurface, 0.28)
 +
 +        StateLayer {
 +            radius: chip.radius
-+            color: chip.primary ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
 +            onClicked: chip.clicked()
 +        }
 +
@@ -648,14 +613,13 @@ index 0000000..0247cfd
 +
 +            MaterialIcon {
 +                text: chip.icon
-+                color: chip.primary ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
++                color: Colours.palette.m3onSurface
 +                font: Tokens.font.icon.small
-+                fill: chip.primary ? 1 : 0
 +            }
 +
 +            StyledText {
 +                text: chip.label
-+                color: chip.primary ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
++                color: Colours.palette.m3onSurface
 +                font: Tokens.font.label.small
 +            }
 +        }
@@ -663,10 +627,10 @@ index 0000000..0247cfd
 +}
 diff --git a/modules/emptyworkspace/EmptyWorkspace.qml b/modules/emptyworkspace/EmptyWorkspace.qml
 new file mode 100644
-index 0000000..2532362
+index 0000000..8902c9d
 --- /dev/null
 +++ b/modules/emptyworkspace/EmptyWorkspace.qml
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,203 @@
 +pragma ComponentBehavior: Bound
 +
 +import QtQuick
@@ -680,20 +644,17 @@ index 0000000..2532362
 +import qs.services
 +import qs.utils
 +
-+// WillOS: painel de sugestões exibido sobre o papel de parede quando o
++// WillOS: sugestões desenhadas direto sobre o papel de parede quando o
 +// workspace ativo de um monitor está vazio. Pode ser desligado pelo botão
 +// de fechar ou por IPC (`caelestia shell emptyWorkspace toggle`).
 +Scope {
 +    id: root
 +
 +    readonly property bool enabled: adapter.enabled
-+    readonly property string runtimeDir: `${Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"}/willos-emptyws`
 +    property var recentCandidates: []
 +    property var recentFiles: []
-+    property var clipboard: []
 +    property int activeDrags: 0
 +    property var pendingRecent: null
-+    property var pendingClipboard: null
 +
 +    // Só troca o modelo quando o conteúdo muda de fato, e nunca durante um
 +    // arraste (recriar o delegate arrastado no meio do QDrag derruba o shell).
@@ -706,35 +667,9 @@ index 0000000..2532362
 +            recentFiles = list;
 +    }
 +
-+    function setClipboard(list: var): void {
-+        if (activeDrags > 0) {
-+            pendingClipboard = list;
-+            return;
-+        }
-+        if (JSON.stringify(list) !== JSON.stringify(clipboard))
-+            clipboard = list;
-+    }
-+
-+    onActiveDragsChanged: {
-+        if (activeDrags > 0)
-+            return;
-+        if (pendingRecent !== null) {
-+            setRecent(pendingRecent);
-+            pendingRecent = null;
-+        }
-+        if (pendingClipboard !== null) {
-+            setClipboard(pendingClipboard);
-+            pendingClipboard = null;
-+        }
-+    }
-+
 +    function setEnabled(value: bool): void {
 +        adapter.enabled = value;
 +        settingsFile.writeAdapter();
-+    }
-+
-+    function refreshClipboard(): void {
-+        clipProc.running = true;
 +    }
 +
 +    function decodeXml(s: string): string {
@@ -766,6 +701,7 @@ index 0000000..2532362
 +            const modified = Date.parse(/modified="([^"]+)"/.exec(attrs)?.[1] ?? "") || 0;
 +            const visited = Date.parse(/visited="([^"]+)"/.exec(attrs)?.[1] ?? "") || 0;
 +            const mime = /mime-type\s+type="([^"]+)"/.exec(m[2])?.[1] ?? "";
++
 +            // Pastas entram em lote quando gerenciadores de arquivos abrem;
 +            // aqui interessam só os arquivos de fato.
 +            if (mime === "inode/directory")
@@ -785,6 +721,13 @@ index 0000000..2532362
 +        recentCandidates = out.sort((a, b) => b.time - a.time).slice(0, 24);
 +        existsProc.command = ["sh", "-c", "for f; do [ -e \"$f\" ] && printf '%s\\n' \"$f\"; done; true", "sh", ...recentCandidates.map(f => f.path)];
 +        existsProc.running = true;
++    }
++
++    onActiveDragsChanged: {
++        if (activeDrags === 0 && pendingRecent !== null) {
++            setRecent(pendingRecent);
++            pendingRecent = null;
++        }
 +    }
 +
 +    FileView {
@@ -818,36 +761,7 @@ index 0000000..2532362
 +        stdout: StdioCollector {
 +            onStreamFinished: {
 +                const present = new Set(text.split("\n").filter(l => l));
-+                root.setRecent(root.recentCandidates.filter(f => present.has(f.path)).slice(0, 6));
-+            }
-+        }
-+    }
-+
-+    Process {
-+        id: clipProc
-+
-+        command: ["sh", "-c", `dir="$1"; mkdir -p "$dir"; tab="$(printf '\\t')"
-+cliphist list 2>/dev/null | head -n 5 | while IFS="$tab" read -r id rest; do
-+  case "$rest" in
-+    "[[ binary data"*) [ -s "$dir/$id" ] || cliphist decode "$id" > "$dir/$id" 2>/dev/null ;;
-+  esac
-+  printf '%s\\t%s\\n' "$id" "$rest"
-+done`, "sh", root.runtimeDir]
-+
-+        stdout: StdioCollector {
-+            onStreamFinished: {
-+                root.setClipboard(text.split("\n").filter(l => l.includes("\t")).map(l => {
-+                    const i = l.indexOf("\t");
-+                    const id = l.slice(0, i);
-+                    const preview = l.slice(i + 1);
-+                    const bin = /^\[\[ binary data (.*) \]\]$/.exec(preview);
-+                    return {
-+                        id,
-+                        image: !!bin,
-+                        text: bin ? bin[1] : preview.replace(/\s+/g, " ").trim(),
-+                        file: bin ? `file://${root.runtimeDir}/${id}` : ""
-+                    };
-+                }));
++                root.setRecent(root.recentCandidates.filter(f => present.has(f.path)).slice(0, 5));
 +            }
 +        }
 +    }
@@ -892,46 +806,28 @@ index 0000000..2532362
 +            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 +            surfaceFormat.opaque: false
 +
-+            mask: shown ? panelRegion : emptyRegion
++            // Só os grupos clicáveis recebem o mouse; o resto do papel de
++            // parede continua sendo área de trabalho.
++            mask: shown ? content.regions : emptyRegion
 +
 +            anchors.top: true
 +            anchors.bottom: true
 +            anchors.left: true
 +            anchors.right: true
 +
-+            onShownChanged: {
-+                if (shown)
-+                    root.refreshClipboard();
-+            }
-+
 +            Region {
 +                id: emptyRegion
-+            }
-+
-+            Region {
-+                id: panelRegion
-+
-+                item: content
-+            }
-+
-+            Timer {
-+                running: win.shown
-+                repeat: true
-+                interval: 4000
-+                onTriggered: root.refreshClipboard()
 +            }
 +
 +            Content {
 +                id: content
 +
-+                anchors.centerIn: parent
-+                width: Math.min(parent.width - 96, implicitWidth)
++                anchors.fill: parent
 +
 +                shown: win.shown
 +                workspace: win.workspace
 +                screenState: win.screenState
 +                recentFiles: root.recentFiles
-+                clipboard: root.clipboard
 +                onDismissed: root.setEnabled(false)
 +                onActiveDragsChanged: root.activeDrags = activeDrags
 +            }
