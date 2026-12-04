@@ -47,10 +47,6 @@
     kdePackages.kio-admin
     kdePackages.kdegraphics-thumbnailers
     kdePackages.ffmpegthumbs
-    (pkgs.callPackage ./pkgs/win11-icon-theme.nix {}) # Ícones estilo Windows 11 (Dolphin)
-    (pkgs.callPackage ./pkgs/selawik.nix {}) # Fonte livre da Microsoft no estilo Segoe UI (Dolphin)
-    (pkgs.callPackage ./pkgs/sigma-file-manager.nix {}) # Gerenciador de arquivos em teste
-    (pkgs.callPackage ./pkgs/openxplorer.nix {}) # Explorer do Windows 11 para Linux (em teste)
     adw-gtk3
     libnotify
     (pkgs.writeShellScriptBin "agent-proxy-server" ''
@@ -79,7 +75,7 @@
   home.sessionVariables = {
     BROWSER = "firefox";
     DEFAULT_BROWSER = "${pkgs.firefox}/bin/firefox";
-    FILEMANAGER = "dolphin";
+    FILEMANAGER = "openxplorer";
     QT_QPA_PLATFORM = "wayland;xcb";
     QT_WAYLAND_DISABLE_WINDOWDECORATION = "1";
     GTK_USE_PORTAL = "1";
@@ -145,7 +141,7 @@
   xdg.mimeApps = {
     enable = true;
     defaultApplications = {
-      "inode/directory" = "org.kde.dolphin.desktop";
+      "inode/directory" = "io.winspace.Development.desktop"; # OpenXplorer
       "text/html" = "firefox.desktop";
       "x-scheme-handler/http" = "firefox.desktop";
       "x-scheme-handler/https" = "firefox.desktop";
@@ -261,9 +257,7 @@
   xdg.configFile."fuzzel/fuzzel.ini" = { source = ./dotfiles/fuzzel/fuzzel.ini; force = true; };
   xdg.configFile."cava/config" = { source = ./dotfiles/cava/config; force = true; };
   xdg.configFile."htop/htoprc" = { source = ./dotfiles/htop/htoprc; force = true; };
-  xdg.configFile."dolphinrc" = { source = ./dotfiles/dolphin/dolphinrc; force = true; };
   xdg.configFile."wireplumber/wireplumber.conf.d/50-follow-default.conf" = { source = ./dotfiles/wireplumber/wireplumber.conf.d/50-follow-default.conf; force = true; };
-  xdg.dataFile."kxmlgui5/dolphin/dolphinui.rc" = { source = ./dotfiles/dolphin/dolphinui.rc; force = true; };
 
   # Inicializa um arquivo local editável pelo nwg-displays sem sobrescrever os ajustes.
   home.activation.ensureHyprMonitors =
@@ -276,7 +270,7 @@
       fi
     '';
 
-  # Sincronização automática do tema Caelestia para o KDE/Dolphin na ativação
+  # Sincronização automática do tema Caelestia para os apps KDE (Ark, Okular, Gwenview…) na ativação
   home.activation.syncKde = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     $DRY_RUN_CMD bash ${config.home.homeDirectory}/.config/caelestia/sync-kde.sh || true
   '';
@@ -290,39 +284,6 @@
       cp -f ${./dotfiles/hypr/scheme/default.conf} "$SCHEME_FILE" || true
     fi
   '';
-
-  # Layout estilo Windows 11 Explorer: só o painel Locais à esquerda (árvore, informações e
-  # terminal ocultos) e duas barras no topo (mainToolBar + commandBar, ver dolphinui.rc).
-  # O blob [State] é um QMainWindow::saveState() gerado com PyQt6; sem ele o Dolphin abre
-  # com todos os painéis visíveis.
-  home.activation.ensureDolphinState = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    STATE_DIR="${config.home.homeDirectory}/.local/state"
-    mkdir -p "$STATE_DIR"
-    cat << 'EOF' > "$STATE_DIR/dolphinstaterc"
-[FilterBar]
-caseSensitive=false
-filterMode=1
-
-[State]
-State=AAAA/wAAAAD9AAAAAwAAAAAAAADmAAAC9PwCAAAAAvsAAAAUAHAAbABhAGMAZQBzAEQAbwBjAGsBAAAALAAAAvQAAAAuAP////sAAAAWAGYAbwBsAGQAZQByAHMARABvAGMAawAAAAAA/////wAAAC4A////AAAAAQAAAAAAAAAA/AIAAAAB+wAAABAAaQBuAGYAbwBEAG8AYwBrAAAAAAD/////AAAALgD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAGAB0AGUAcgBtAGkAbgBhAGwARABvAGMAawAAAAAA/////wAAAFwA////AAADyQAAAvQAAAAEAAAABAAAAAgAAAAI/AAAAAIAAAACAAAAAQAAABYAbQBhAGkAbgBUAG8AbwBsAEIAYQByAQAAAAD/////AAAAAAAAAAAAAAACAAAAAQAAABQAYwBvAG0AbQBhAG4AZABCAGEAcgEAAAAA/////wAAAAAAAAAA
-EOF
-
-    # Visualização global padrão em "Detalhes" com colunas estilo Explorer.
-    # Só cria se não existir, para preservar ajustes feitos depois pelo usuário.
-    VIEW_DIR="${config.home.homeDirectory}/.local/share/dolphin/view_properties/global"
-    if [ ! -f "$VIEW_DIR/.directory" ]; then
-      mkdir -p "$VIEW_DIR"
-      cat << 'EOF' > "$VIEW_DIR/.directory"
-[Dolphin]
-SortFoldersFirst=true
-Timestamp=2026,12,4,14,0,0.000
-Version=4
-ViewMode=1
-VisibleRoles=Details_text,Details_modificationtime,Details_type,Details_size
-EOF
-    fi
-  '';
-
 
   home.pointerCursor = {
     enable = true;

@@ -20,6 +20,7 @@ let
     grok-bot = pkgs.callPackage ../pkgs/grok-bot.nix {};
     lmstudio = pkgs.callPackage ../pkgs/lmstudio.nix {};
     mysql-workbench = pkgs.callPackage ../pkgs/mysql-workbench.nix {};
+    openxplorer = pkgs.callPackage ../pkgs/openxplorer.nix {};
     wacli = pkgs.callPackage ../pkgs/wacli.nix {};
     winbox = pkgs.callPackage ../pkgs/winbox.nix {};
   };

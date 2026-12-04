@@ -75,7 +75,6 @@ As regras são intencionais:
     ├── fastfetch/             # Informações do sistema Fastfetch
     ├── fuzzel/                # Launcher de aplicativos
     ├── cava/                  # Visualizador de áudio no terminal
-    ├── dolphin/               # Configurações do gerenciador de arquivos Dolphin
     └── htop/                  # Gerenciador de processos
 ```
 

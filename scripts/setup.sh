@@ -1464,7 +1464,7 @@ EOF
     echo -e "${C_BORDER}║${C_RESET}  • ${C_YELLOW}rebuild --upgrade${C_RESET}  : Atualizar todos os pacotes e inputs do Flake        ${C_BORDER}║${C_RESET}"
     echo -e "${C_BORDER}║${C_RESET}  • ${C_CYAN}Super + Enter${C_RESET}      : Abrir Terminal Kitty                                ${C_BORDER}║${C_RESET}"
     echo -e "${C_BORDER}║${C_RESET}  • ${C_CYAN}Super + Space${C_RESET}      : Abrir Launcher Fuzzel                               ${C_BORDER}║${C_RESET}"
-    echo -e "${C_BORDER}║${C_RESET}  • ${C_CYAN}Super + E${C_RESET}          : Abrir Gerenciador de Arquivos Dolphin               ${C_BORDER}║${C_RESET}"
+    echo -e "${C_BORDER}║${C_RESET}  • ${C_CYAN}Super + E${C_RESET}          : Abrir Gerenciador de Arquivos OpenXplorer           ${C_BORDER}║${C_RESET}"
     echo -e "${C_BORDER}║                                                                             ║${C_RESET}"
     echo -e "${C_BORDER}║  ${C_BOLD}${C_CYAN}❄️  [WillOS]: Todos os sistemas operacionais e calibrados. Bom trabalho!${C_RESET}      ${C_BORDER}║${C_RESET}"
     echo -e "${C_BORDER}╚═════════════════════════════════════════════════════════════════════════════╝${C_RESET}\n"
