@@ -42,6 +42,14 @@
     "idle": {
       "lockBeforeSleep": false,
       "timeouts": []
+    },
+    "apps": {
+      "terminal": [
+        "kitty"
+      ],
+      "explorer": [
+        "openxplorer"
+      ]
     }
   },
   "lock": {
