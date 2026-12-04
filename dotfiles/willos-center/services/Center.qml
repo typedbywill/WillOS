@@ -18,6 +18,10 @@ Singleton {
     property var changes: []
     property var appUpdates: null
     property var timezones: []
+    property var apps: []
+    property var flakes: []
+    property bool flatpakAvailable: false
+    property bool loadingApps: false
 
     property bool loadingStatus: false
     property bool loadingMachine: false
@@ -112,11 +116,24 @@ Singleton {
         });
     }
 
+    function refreshApps(): void {
+        loadingApps = true;
+        call(["apps"], d => {
+            loadingApps = false;
+            if (d && !d.error) {
+                apps = d.apps;
+                flakes = d.flakes;
+                flatpakAvailable = d.flatpak?.available ?? false;
+            }
+        });
+    }
+
     function refreshAll(): void {
         refreshStatus();
         refreshMachine(false);
         refreshGenerations();
         refreshPackages();
+        refreshApps();
     }
 
     function checkAppUpdates(): void {
@@ -144,6 +161,7 @@ Singleton {
             changes = d.changes;
             refreshMachine(false);
             refreshPackages();
+            refreshApps();
         }
     }
 
@@ -164,6 +182,71 @@ Singleton {
 
     function removePackage(attr: string, scope: string): void {
         call(["pkg", "remove", attr, "--scope", scope], afterQueueChange);
+    }
+
+    // Flakes customizados (entram na fila, como os pacotes)
+    function inspectFlake(url: string, callback: var): void {
+        call(["flake", "inspect", url], callback);
+    }
+
+    function addFlake(url: string, pkg: string, name: string, scope: string, callback: var): void {
+        const args = ["flake", "add", url, "--package", pkg, "--scope", scope];
+        if (name)
+            args.push("--name", name);
+        call(args, d => {
+            afterQueueChange(d);
+            if (d && !d.error)
+                notify("Flake adicionado à fila");
+            if (callback)
+                callback(d);
+        });
+    }
+
+    function removeFlake(name: string): void {
+        call(["flake", "remove", name], afterQueueChange);
+    }
+
+    function updateFlake(name: string, callback: var): void {
+        call(name ? ["flake", "update", name] : ["flake", "update"], d => {
+            afterQueueChange(d);
+            if (d && !d.error)
+                notify(d.changes.some(c => c.op === "update") ? "Nova versão na fila" : "O flake já está na versão mais recente");
+            if (callback)
+                callback(d);
+        });
+    }
+
+    // Flatpak: imediato, fora do rebuild; roda como tarefa longa com log.
+    function flatpakInstall(id: string): void {
+        runJob(`Instalando ${id}`, ["flatpak", "install", id]);
+    }
+
+    function flatpakUninstall(id: string): void {
+        runJob(`Removendo ${id}`, ["flatpak", "uninstall", id]);
+    }
+
+    function flatpakUpdate(): void {
+        runJob("Atualizando apps Flatpak", ["flatpak", "update"]);
+    }
+
+    // Remove o que o Center instalou, qualquer que seja a origem.
+    function removeApp(managed: var): void {
+        if (!managed)
+            return;
+        if (managed.kind === "flatpak")
+            flatpakUninstall(managed.ref);
+        else if (managed.kind === "flake")
+            removeFlake(managed.ref);
+        else
+            removePackage(managed.ref, managed.scope);
+    }
+
+    function launchApp(id: string): void {
+        const entry = DesktopEntries.byId(id);
+        if (entry)
+            entry.execute();
+        else
+            notify("Não encontrei o atalho deste aplicativo");
     }
 
     function discardChanges(): void {

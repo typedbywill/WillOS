@@ -129,7 +129,7 @@ Flickable {
                 title: "Auto-sync"
                 value: root.st?.autoSync?.timer === "active" ? "Ativo" : "Desligado"
                 detail: root.st?.autoSync?.timer === "active" ? `próximo: ${root.st.autoSync.next || "—"}` : "Ative em Máquina → Serviços"
-                onClicked: root.navigate(3)
+                onClicked: root.navigate(4)
             }
 
             StatCard {
@@ -137,7 +137,7 @@ Flickable {
                 title: "GPU"
                 value: Center.machine?.fields?.find(f => f.key === "gpu.type")?.effective ?? "—"
                 detail: "Drivers gerenciados por modules/gpu.nix"
-                onClicked: root.navigate(3)
+                onClicked: root.navigate(4)
             }
 
             StatCard {
@@ -145,7 +145,7 @@ Flickable {
                 title: "Pacotes extras"
                 value: `${(Center.packages.system?.length ?? 0) + (Center.packages.user?.length ?? 0)}`
                 detail: "instalados pelo WillOS Center"
-                onClicked: root.navigate(2)
+                onClicked: root.navigate(3)
             }
         }
 

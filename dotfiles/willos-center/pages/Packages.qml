@@ -53,7 +53,7 @@ Item {
 
         PageHeader {
             title: "Pacotes"
-            subtitle: "Programas extras só deste computador. Ficam fora da base pública e entram no próximo rebuild."
+            subtitle: "Pacotes extras (ferramentas de terminal, libs) só deste computador. Para apps com interface, Flathub e flakes, use Aplicativos."
         }
 
         RowLayout {

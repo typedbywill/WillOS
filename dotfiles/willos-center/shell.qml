@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 import qs.components
 import qs.pages
 import qs.services
@@ -16,7 +17,7 @@ ShellRoot {
         target: "center"
 
         function show(page: string): void {
-            const pages = ["inicio", "sistema", "pacotes", "maquina"];
+            const pages = ["inicio", "sistema", "aplicativos", "pacotes", "maquina"];
             const i = pages.indexOf(page);
             if (i >= 0)
                 win.page = i;
@@ -30,7 +31,7 @@ ShellRoot {
     FloatingWindow {
         id: win
 
-        property int page: Math.max(0, Math.min(3, parseInt(Quickshell.env("WILLOS_CENTER_PAGE") || "0") || 0))
+        property int page: Math.max(0, Math.min(4, parseInt(Quickshell.env("WILLOS_CENTER_PAGE") || "0") || 0))
 
         title: "WillOS Center"
         implicitWidth: 1240
@@ -56,23 +57,54 @@ ShellRoot {
                 Layout.bottomMargin: 20
                 spacing: 8
 
-                Rectangle {
+                // Foto de perfil: o mesmo ~/.face que o Caelestia usa no dashboard e no lock.
+                // Recarrega sozinha quando a foto é trocada por lá; sem foto, mostra o "W".
+                ClippingRectangle {
+                    id: avatar
+
+                    property int rev: 0
+
                     Layout.alignment: Qt.AlignHCenter
                     Layout.bottomMargin: 18
                     implicitWidth: 52
                     implicitHeight: 52
                     radius: 18
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Theme.primary }
-                        GradientStop { position: 1; color: Theme.tertiary }
+                    color: "transparent"
+
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: Theme.primary }
+                            GradientStop { position: 1; color: Theme.tertiary }
+                        }
+                    }
+
+                    FileView {
+                        path: `${Quickshell.env("HOME")}/.face`
+                        watchChanges: true
+                        printErrors: false
+                        onFileChanged: avatar.rev++
                     }
 
                     Label {
                         anchors.centerIn: parent
+                        visible: face.status !== Image.Ready
                         text: "W"
                         size: 26
                         weight: Font.Black
                         color: Theme.fgPrimary
+                    }
+
+                    Image {
+                        id: face
+
+                        anchors.fill: parent
+                        source: `file://${Quickshell.env("HOME")}/.face?rev=${avatar.rev}`
+                        sourceSize: Qt.size(104, 104)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: false
+                        smooth: true
                     }
                 }
 
@@ -80,6 +112,7 @@ ShellRoot {
                     model: [
                         { icon: "space_dashboard", label: "Início" },
                         { icon: "construction", label: "Sistema" },
+                        { icon: "apps", label: "Aplicativos" },
                         { icon: "package_2", label: "Pacotes" },
                         { icon: "computer", label: "Máquina" }
                     ]
@@ -137,7 +170,7 @@ ShellRoot {
                     }
 
                     Repeater {
-                        model: [overview, system, packages, machine]
+                        model: [overview, system, apps, packages, machine]
 
                         delegate: Loader {
                             required property var modelData
@@ -247,6 +280,12 @@ ShellRoot {
             System {
                 confirm: dialog
             }
+        }
+
+        Component {
+            id: apps
+
+            Apps {}
         }
 
         Component {

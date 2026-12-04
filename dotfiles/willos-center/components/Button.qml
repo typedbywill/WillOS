@@ -47,6 +47,8 @@ Rectangle {
         spacing: 8
 
         Icon {
+            id: spinIcon
+
             visible: root.icon !== "" || root.busy
             text: root.busy ? "progress_activity" : root.icon
             size: 20
@@ -58,6 +60,8 @@ Rectangle {
                 to: 360
                 duration: 900
                 loops: Animation.Infinite
+                // Ao parar, volta o ícone para a posição normal.
+                onRunningChanged: if (!running) spinIcon.rotation = 0
             }
         }
 

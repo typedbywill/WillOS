@@ -29,8 +29,9 @@ stdenvNoCC.mkDerivation {
     fi
     case "\$page" in
         sistema) export WILLOS_CENTER_PAGE=1 ;;
-        pacotes) export WILLOS_CENTER_PAGE=2 ;;
-        maquina) export WILLOS_CENTER_PAGE=3 ;;
+        aplicativos) export WILLOS_CENTER_PAGE=2 ;;
+        pacotes) export WILLOS_CENTER_PAGE=3 ;;
+        maquina) export WILLOS_CENTER_PAGE=4 ;;
     esac
     exec qs -n -p "\$cfg/shell.qml"
     EOF

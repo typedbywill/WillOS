@@ -27,8 +27,17 @@ let
        then lib.getAttrFromPath path pkgs
        else throw "WillOS Center: o pacote '${name}' não existe no nixpkgs. Remova-o em WillOS Center → Pacotes.";
 
-  systemPackages = lib.attrByPath [ "packages" "system" ] [] s;
-  userPackages = lib.attrByPath [ "packages" "user" ] [] s;
+  # Flakes customizados: a URL fica travada (rev/narHash) pelo willosctl, então
+  # `builtins.getFlake` continua reprodutível. Exige `--impure`, que o rebuild já usa.
+  system = pkgs.stdenv.hostPlatform.system;
+  resolveFlake = f:
+    let outputs = (builtins.getFlake f.locked).packages.${system} or {};
+    in outputs.${f.package} or (throw "WillOS Center: o flake '${f.name}' não tem packages.${system}.${f.package}. Remova-o em WillOS Center → Aplicativos.");
+  flakes = lib.attrByPath [ "flakes" ] [] s;
+  flakesFor = scope: map resolveFlake (builtins.filter (f: (f.scope or "user") == scope) flakes);
+
+  systemPackages = map resolvePackage (lib.attrByPath [ "packages" "system" ] [] s) ++ flakesFor "system";
+  userPackages = map resolvePackage (lib.attrByPath [ "packages" "user" ] [] s) ++ flakesFor "user";
 in
 {
   willos.local = lib.genAttrs localFields (field: fromPath [ "local" field ]);
@@ -39,9 +48,11 @@ in
 
   willos.sunshine.enable = fromPath [ "sunshine" "enable" ];
 
-  environment.systemPackages = lib.mkIf (systemPackages != []) (map resolvePackage systemPackages);
+  services.flatpak.enable = fromPath [ "flatpak" "enable" ];
+
+  environment.systemPackages = lib.mkIf (systemPackages != []) systemPackages;
 
   home-manager.users.${config.willos.local.username} = lib.mkIf (userPackages != []) {
-    home.packages = map resolvePackage userPackages;
+    home.packages = userPackages;
   };
 }

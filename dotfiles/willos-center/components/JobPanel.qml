@@ -65,6 +65,8 @@ Rectangle {
                 color: root.done ? (root.ok ? Theme.alpha(Theme.success, 0.18) : Theme.errorContainer) : Theme.primaryContainer
 
                 Icon {
+                    id: jobIcon
+
                     anchors.centerIn: parent
                     text: root.done ? (root.ok ? "check" : "error") : "progress_activity"
                     size: 28
@@ -76,7 +78,8 @@ Rectangle {
                         to: 360
                         duration: 1100
                         loops: Animation.Infinite
-                        onStopped: parent.rotation = 0
+                        // Ao parar, volta o ícone (check/erro) para a posição normal.
+                        onRunningChanged: if (!running) jobIcon.rotation = 0
                     }
                 }
             }

@@ -46,6 +46,7 @@ FIELDS = {
     "autoSync.branch": ("str", None, "Branch do auto-sync"),
     "autoSync.action": ("enum", ["switch", "boot"], "Ação do auto-sync"),
     "sunshine.enable": ("bool", None, "Sunshine"),
+    "flatpak.enable": ("bool", None, "Flatpak"),
 }
 PACKAGE_SCOPES = ("system", "user")
 ATTR_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'+-]*(\.[A-Za-z_][A-Za-z0-9_'+-]*)*$")
@@ -56,7 +57,11 @@ EFFECTIVE_EXPR = """c: {
   gpu = { type = c.myHardware.gpu.type; };
   autoSync = { inherit (c.willos.autoSync) enable interval randomizedDelay branch action; };
   sunshine = { enable = c.willos.sunshine.enable; };
+  flatpak = { enable = c.services.flatpak.enable; };
 }"""
+FLATHUB_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+FLAKE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+FLATPAK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){2,}$")
 
 
 class Fail(Exception):
@@ -199,6 +204,15 @@ def diff_docs(current, desired):
             changes.append({"key": f"packages.{scope}", "label": f"Instalar {name}", "op": "add", "package": name, "scope": scope})
         for name in sorted(a - b):
             changes.append({"key": f"packages.{scope}", "label": f"Remover {name}", "op": "remove", "package": name, "scope": scope})
+    a = {f["name"]: f for f in (current.get("flakes") or [])}
+    b = {f["name"]: f for f in (desired.get("flakes") or [])}
+    for name in sorted(b.keys() - a.keys()):
+        changes.append({"key": "flakes", "label": f"Instalar flake {name}", "op": "add", "package": name, "scope": b[name].get("scope", "user")})
+    for name in sorted(a.keys() - b.keys()):
+        changes.append({"key": "flakes", "label": f"Remover flake {name}", "op": "remove", "package": name, "scope": a[name].get("scope", "user")})
+    for name in sorted(a.keys() & b.keys()):
+        if a[name] != b[name]:
+            changes.append({"key": "flakes", "label": f"Atualizar flake {name}", "op": "update", "package": name, "scope": b[name].get("scope", "user")})
     return changes
 
 
@@ -286,6 +300,269 @@ def pkg_search(query):
     payload = {"query": query, "total": len(results), "results": results[:60]}
     cached.write_text(json.dumps(payload, ensure_ascii=False))
     out(payload)
+
+
+# ---------------------------------------------------------------- aplicativos
+
+def store_stem(name):
+    """obs-studio-31.0.2 -> obs-studio (remove a versão do nome da derivação)."""
+    return re.sub(r"-\d.*$", "", name)
+
+
+def matches_stem(store_name, stem):
+    return bool(stem) and (store_name == stem or store_name.startswith(stem + "-"))
+
+
+def parse_desktop(path):
+    """Lê a seção [Desktop Entry]; Name/Comment preferem a tradução do $LANG."""
+    raw, section = {}, None
+    try:
+        text = Path(path).read_text(errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            section = line
+        elif section == "[Desktop Entry]" and "=" in line and not line.startswith("#"):
+            k, _, v = line.partition("=")
+            raw.setdefault(k.strip(), v.strip())
+    if raw.get("Type", "Application") != "Application" or not raw.get("Name"):
+        return None
+    if raw.get("NoDisplay", "").lower() == "true" or raw.get("Hidden", "").lower() == "true":
+        return None
+    lang = os.environ.get("LANG", "").split(".")[0]
+    for key in ("Name", "Comment"):
+        for loc in (lang, lang.split("_")[0]):
+            if loc and f"{key}[{loc}]" in raw:
+                raw[key] = raw[f"{key}[{loc}]"]
+                break
+    return raw
+
+
+def flatpak_installed():
+    """{app_id: installation} para apps Flatpak (user e system)."""
+    if not shutil.which("flatpak"):
+        return {}
+    found = {}
+    for inst in ("system", "user"):
+        p = run(["flatpak", "list", f"--{inst}", "--app", "--columns=application"], check=False)
+        for line in p.stdout.split():
+            found[line.strip()] = inst
+    return found
+
+
+def cmd_apps(_args):
+    user = os.environ.get("USER") or HOME.name
+    dirs = [
+        (HOME / ".local/share/flatpak/exports/share/applications", "flatpak"),
+        (Path("/var/lib/flatpak/exports/share/applications"), "flatpak"),
+        (Path(f"/etc/profiles/per-user/{user}/share/applications"), "user"),
+        (HOME / ".nix-profile/share/applications", "user"),
+        (Path("/run/current-system/sw/share/applications"), "system"),
+    ]
+    center, desired = load_center(), load_desired()
+    flatpaks = flatpak_installed()
+    apps, seen = [], set()
+
+    def managed_nix(store_name, scope):
+        for f in center.get("flakes") or []:
+            if f.get("scope", "user") == scope and matches_stem(store_name, f.get("pname", "")):
+                return {"kind": "flake", "ref": f["name"], "scope": scope}
+        for attr in get_path(center, f"packages.{scope}") or []:
+            last = attr.split(".")[-1]
+            if matches_stem(store_name, last) or matches_stem(store_name, f"{last}-unwrapped"):
+                return {"kind": "pkg", "ref": attr, "scope": scope}
+        return None
+
+    for d, source in dirs:
+        if not d.is_dir():
+            continue
+        for f in sorted(d.glob("*.desktop")):
+            app_id = f.name[:-len(".desktop")]
+            if app_id in seen:
+                continue
+            entry = parse_desktop(f)
+            if not entry:
+                continue
+            seen.add(app_id)
+            real = os.path.realpath(f)
+            store_name = ""
+            m = re.match(r"^/nix/store/[a-z0-9]{32}-([^/]+)", real)
+            if m:
+                store_name = m.group(1)
+            managed = None
+            if source == "flatpak":
+                inst = flatpaks.get(app_id)
+                if inst:
+                    managed = {"kind": "flatpak", "ref": app_id, "scope": inst}
+            elif store_name:
+                managed = managed_nix(store_name, source)
+            apps.append({
+                "id": app_id, "name": entry.get("Name"), "comment": entry.get("Comment", ""),
+                "icon": entry.get("Icon", ""), "categories": entry.get("Categories", ""),
+                "source": source, "store": store_stem(store_name), "managed": managed,
+                "removing": bool(managed and managed["kind"] != "flatpak" and (
+                    (managed["kind"] == "pkg" and managed["ref"] not in (get_path(desired, f"packages.{managed['scope']}") or []))
+                    or (managed["kind"] == "flake" and managed["ref"] not in [x["name"] for x in desired.get("flakes") or []]))),
+                "pending": False,
+            })
+
+    # Itens na fila que ainda não existem no sistema
+    for scope in PACKAGE_SCOPES:
+        for attr in sorted(set(get_path(desired, f"packages.{scope}") or []) - set(get_path(center, f"packages.{scope}") or [])):
+            apps.append({"id": f"pending:{scope}:{attr}", "name": attr, "comment": "Entra no próximo rebuild",
+                         "icon": "", "categories": "", "source": scope, "store": "", "removing": False,
+                         "managed": {"kind": "pkg", "ref": attr, "scope": scope}, "pending": True})
+    applied = {f["name"] for f in center.get("flakes") or []}
+    for f in desired.get("flakes") or []:
+        if f["name"] not in applied:
+            apps.append({"id": f"pending:flake:{f['name']}", "name": f["name"], "comment": f"{f['source']} · entra no próximo rebuild",
+                         "icon": "", "categories": "", "source": f.get("scope", "user"), "store": "", "removing": False,
+                         "managed": {"kind": "flake", "ref": f["name"], "scope": f.get("scope", "user")}, "pending": True})
+
+    apps.sort(key=lambda a: (not a["pending"], a["name"].lower()))
+    out({"apps": apps, "flakes": [dict(f, pending=f["name"] not in applied) for f in desired.get("flakes") or []],
+         "flatpak": {"available": bool(shutil.which("flatpak"))}})
+
+
+# ---------------------------------------------------------------- flakes customizados
+
+def current_system():
+    p = run(["nix", "eval", "--impure", "--raw", "--expr", "builtins.currentSystem"])
+    return p.stdout.strip()
+
+
+def flake_metadata(url, refresh=False):
+    p = run(["nix", "flake", "metadata", "--json", *(["--refresh"] if refresh else []), url])
+    meta = json.loads(p.stdout)
+    locked = meta.get("url") or meta.get("lockedUrl")
+    if not locked:
+        raise Fail("Não consegui travar a versão deste flake.")
+    return meta, locked
+
+
+def flake_packages(locked):
+    system = current_system()
+    p = run(["nix", "flake", "show", "--json", locked])
+    show = json.loads(p.stdout or "{}")
+    pkgs = []
+    for name, info in (show.get("packages", {}).get(system) or {}).items():
+        pkgs.append({"name": name, "drv": info.get("name", ""), "description": info.get("description", "")})
+    return system, sorted(pkgs, key=lambda x: (x["name"] != "default", x["name"]))
+
+
+def default_flake_name(url, package):
+    base = re.split(r"[:/]", url.rstrip("/").split("?")[0])[-1] or "flake"
+    base = re.sub(r"\.git$", "", base)
+    name = base if package == "default" else f"{base}-{package}"
+    return re.sub(r"[^A-Za-z0-9_.-]", "-", name).strip("-.") or "flake"
+
+
+def cmd_flake(args):
+    if args.action == "inspect":
+        if not args.target:
+            raise Fail("Informe a URL do flake")
+        meta, locked = flake_metadata(args.target)
+        system, pkgs = flake_packages(locked)
+        if not pkgs:
+            raise Fail(f"Este flake não exporta packages.{system}.")
+        out({"source": args.target, "locked": locked, "description": meta.get("description", ""),
+             "revision": (meta.get("revision") or meta.get("locked", {}).get("rev") or "")[:7],
+             "system": system, "packages": pkgs})
+        return
+
+    desired = load_desired()
+    flakes = list(desired.get("flakes") or [])
+    by_name = {f["name"]: f for f in flakes}
+
+    if args.action == "add":
+        if not args.target:
+            raise Fail("Informe a URL do flake")
+        package = args.package or "default"
+        meta, locked = flake_metadata(args.target)
+        _, pkgs = flake_packages(locked)
+        info = next((x for x in pkgs if x["name"] == package), None)
+        if not info:
+            raise Fail(f"O flake não tem o pacote '{package}'.")
+        name = args.name or default_flake_name(args.target, package)
+        if not FLAKE_NAME_RE.match(name):
+            raise Fail(f"Nome inválido: {name}")
+        by_name[name] = {"name": name, "source": args.target, "locked": locked, "package": package,
+                         "scope": args.scope, "pname": store_stem(info["drv"])}
+    elif args.action == "remove":
+        if args.target not in by_name:
+            raise Fail(f"Flake '{args.target}' não está configurado.")
+        del by_name[args.target]
+    elif args.action == "update":
+        names = [args.target] if args.target else list(by_name)
+        for name in names:
+            f = by_name.get(name)
+            if not f:
+                raise Fail(f"Flake '{name}' não está configurado.")
+            _, locked = flake_metadata(f["source"], refresh=True)
+            by_name[name] = dict(f, locked=locked)
+
+    flakes = sorted(by_name.values(), key=lambda f: f["name"])
+    if flakes:
+        desired["flakes"] = flakes
+    else:
+        desired.pop("flakes", None)
+    save_desired(desired)
+    out({"ok": True, "changes": diff_docs(load_center(), desired)})
+
+
+# ---------------------------------------------------------------- flatpak
+
+def require_flatpak():
+    if not shutil.which("flatpak"):
+        raise Fail("O Flatpak não está ativo. Ative em Aplicativos → Loja e aplique as mudanças.")
+
+
+def ensure_flathub():
+    p = run(["flatpak", "remotes", "--user", "--columns=name"], check=False)
+    if "flathub" not in p.stdout.split():
+        run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB_URL])
+        run(["flatpak", "update", "--user", "--appstream", "-y", "--noninteractive"], check=False)
+
+
+def cmd_flatpak(args):
+    require_flatpak()
+    if args.action == "search":
+        query = " ".join(args.ids).strip()
+        if len(query) < 2:
+            out({"query": query, "results": []})
+            return
+        ensure_flathub()
+        installed = flatpak_installed()
+        p = run(["flatpak", "search", "--columns=application,name,description,version,remotes", query], check=False)
+        results = []
+        for line in p.stdout.splitlines():
+            cols = line.split("\t")
+            if len(cols) < 5 or not FLATPAK_ID_RE.match(cols[0]):
+                continue
+            results.append({"id": cols[0], "name": cols[1], "description": cols[2], "version": cols[3],
+                            "remotes": cols[4], "installed": installed.get(cols[0], "")})
+        out({"query": query, "total": len(results), "results": results[:60]})
+        return
+
+    for app_id in args.ids:
+        if not FLATPAK_ID_RE.match(app_id):
+            raise Fail(f"ID Flatpak inválido: {app_id}")
+    if args.action in ("install", "uninstall") and not args.ids:
+        raise Fail("Informe o ID do aplicativo")
+    if args.action == "install":
+        ensure_flathub()
+        title, cmd = "Instalando do Flathub", ["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", *args.ids]
+    elif args.action == "uninstall":
+        title, cmd = "Removendo", ["flatpak", "uninstall", "--user", "-y", "--noninteractive", *args.ids]
+    else:
+        title, cmd = "Atualizando apps Flatpak", ["flatpak", "update", "--user", "-y", "--noninteractive", *args.ids]
+    out({"type": "phase", "phase": "flatpak", "title": f"{title} {' '.join(args.ids)}".strip()})
+    code = stream(cmd)
+    out({"type": "result", "ok": code == 0, "code": code, "cancelled": CANCELLED,
+         **({} if code == 0 else {"message": "Cancelado." if CANCELLED else "O Flatpak falhou; veja o log acima."})})
+    return code
 
 
 # ---------------------------------------------------------------- estado
@@ -570,6 +847,21 @@ def main():
     s.add_argument("--scope", choices=PACKAGE_SCOPES, default="user")
     s.add_argument("--no-check", action="store_true", help="não verifica se o pacote existe")
     s.set_defaults(fn=cmd_pkg)
+
+    sub.add_parser("apps", help="aplicativos instalados (.desktop) e flakes").set_defaults(fn=cmd_apps)
+
+    s = sub.add_parser("flake", help="flakes customizados desta máquina")
+    s.add_argument("action", choices=["inspect", "add", "remove", "update"])
+    s.add_argument("target", nargs="?", help="URL (inspect/add) ou nome (remove/update)")
+    s.add_argument("--package", default="")
+    s.add_argument("--name", default="")
+    s.add_argument("--scope", choices=PACKAGE_SCOPES, default="user")
+    s.set_defaults(fn=cmd_flake)
+
+    s = sub.add_parser("flatpak", help="apps do Flathub (instalação imediata, --user)")
+    s.add_argument("action", choices=["search", "install", "uninstall", "update"])
+    s.add_argument("ids", nargs="*")
+    s.set_defaults(fn=cmd_flatpak)
 
     s = sub.add_parser("apply", help="grava a fila e roda o rebuild (eventos JSON-lines)")
     s.add_argument("--mode", choices=["switch", "boot", "test"], default="switch")
