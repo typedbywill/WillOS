@@ -540,6 +540,12 @@ Item {
                             : "O Center trava a versão exata (rev + hash) no willos-center.json, que fica só nesta máquina. O flake.nix público não muda."
                     }
 
+                    // Sem flake inspecionado, segura o conteúdo no topo do card.
+                    Item {
+                        visible: !flakeForm.info
+                        Layout.fillHeight: true
+                    }
+
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
