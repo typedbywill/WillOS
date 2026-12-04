@@ -4,15 +4,21 @@
   <text translationDomain="dolphin">Main Toolbar</text>
   <Action name="go_back"/>
   <Action name="go_forward"/>
+  <Action name="go_up"/>
   <Separator/>
+  <Action name="url_navigators"/>
+  <Separator/>
+  <Action name="create_dir"/>
   <Action name="icons"/>
   <Action name="details"/>
   <Action name="compact"/>
-  <Separator/>
-  <Action name="url_navigators"/>
-  <Action name="toggle_search"/>
-  <Action name="create_dir"/>
   <Action name="split_view"/>
+  <Action name="toggle_search"/>
   <Action name="hamburger_menu"/>
  </ToolBar>
+ <ActionProperties scheme="Default">
+  <Action name="create_dir" shortcut="Ctrl+Shift+N; F10"/>
+  <Action name="go_back" shortcut="Backspace; Alt+Left; Back"/>
+  <Action name="show_information_panel" shortcut="Alt+P; F11"/>
+ </ActionProperties>
 </gui>

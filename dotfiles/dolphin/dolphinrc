@@ -3,12 +3,12 @@ IconSize=22
 PreviewSize=22
 
 [DetailsMode]
-ExpandableFolders=true
+ExpandableFolders=false
 IconSize=22
 PreviewSize=22
 
 [FoldersPanel]
-Visible=false
+Visible=true
 
 [General]
 AutoExpandFolders=false
@@ -23,13 +23,13 @@ RenameInline=true
 ShowFullPath=false
 ShowFullPathInTitlebar=false
 ShowSelectionToggle=false
-ShowSpaceInfo=false
+ShowSpaceInfo=true
 ShowStatusBar=true
-ShowToolTips=false
+ShowToolTips=true
 ShowZoomSlider=false
 SortFoldersFirst=true
 Version=202
-ViewMode=0
+ViewMode=1
 ViewPropsTimestamp=2026,8,27,15,0,0.0
 
 [IconsMode]

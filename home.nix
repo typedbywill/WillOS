@@ -287,7 +287,7 @@
     fi
   '';
 
-  # Garante layout moderno e limpo para o Dolphin sem painéis sobrepostos
+  # Layout estilo Windows Explorer: Locais + árvore de pastas à esquerda, painel de info oculto (F11/Alt+P)
   home.activation.ensureDolphinState = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     STATE_DIR="${config.home.homeDirectory}/.local/state"
     mkdir -p "$STATE_DIR"
@@ -297,8 +297,23 @@ caseSensitive=false
 filterMode=1
 
 [State]
-State=AAAA/wAAAAD9AAAAAwAAAAAAAAAAAAAAAPwCAAAAAvsAAAAUAHAAbABhAGMAZQBzAEQAbwBjAGsBAAAAAP////8AAAAeAP////sAAAAWAGYAbwBsAGQAZQByAHMARABvAGMAawAAAAAA/////wAAAB4A////AAAAAQAAAAAAAAAA/AIAAAAB+wAAABAAaQBuAGYAbwBEAG8AYwBrAAAAAAD/////AAAAHgD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAGAB0AGUAcgBtAGkAbgBhAGwARABvAGMAawAAAAAA/////wAAAFwA////AAAAAAAAAAAAAAAEAAAABAAAAAgAAAAI/AAAAAEAAAACAAAAAQAAABYAbQBhAGkAbgBUAG8AbwBsAEIAYQByAQAAAAD/////AAAAAAAAAAA=
+State=AAAA/wAAAAD9AAAAAwAAAAAAAAAAAAAAAPwCAAAAAvsAAAAUAHAAbABhAGMAZQBzAEQAbwBjAGsBAAAAAP////8AAAAeAP////sAAAAWAGYAbwBsAGQAZQByAHMARABvAGMAawEAAAAA/////wAAAB4A////AAAAAQAAAAAAAAAA/AIAAAAB+wAAABAAaQBuAGYAbwBEAG8AYwBrAAAAAAD/////AAAAHgD///8AAAADAAAAAAAAAAD8AQAAAAH7AAAAGAB0AGUAcgBtAGkAbgBhAGwARABvAGMAawAAAAAA/////wAAAFwA////AAAAAAAAAAAAAAAEAAAABAAAAAgAAAAI/AAAAAEAAAACAAAAAQAAABYAbQBhAGkAbgBUAG8AbwBsAEIAYQByAQAAAAD/////AAAAAAAAAAA=
 EOF
+
+    # Visualização global padrão em "Detalhes" com colunas estilo Explorer.
+    # Só cria se não existir, para preservar ajustes feitos depois pelo usuário.
+    VIEW_DIR="${config.home.homeDirectory}/.local/share/dolphin/view_properties/global"
+    if [ ! -f "$VIEW_DIR/.directory" ]; then
+      mkdir -p "$VIEW_DIR"
+      cat << 'EOF' > "$VIEW_DIR/.directory"
+[Dolphin]
+SortFoldersFirst=true
+Timestamp=2026,12,4,14,0,0.000
+Version=4
+ViewMode=1
+VisibleRoles=Details_text,Details_modificationtime,Details_type,Details_size
+EOF
+    fi
   '';
 
 
