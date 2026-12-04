@@ -134,72 +134,59 @@ send_notify() {
 }
 
 # ------------------------------------------------------------------------------
-# 💻 CABEÇALHO & TELEMETRIA
+# INTERFACE
 # ------------------------------------------------------------------------------
-print_header() {
-    local host_name
-    host_name=$(hostname 2>/dev/null || echo "nixos")
-    local kernel_ver
-    kernel_ver=$(uname -r 2>/dev/null || echo "Linux")
-    local current_gen
-    current_gen=$(readlink /nix/var/nix/profiles/system 2>/dev/null | grep -o 'system-[0-9]\+-link' | grep -o '[0-9]\+' || echo "1")
-    local branch
-    branch=$(git -C "$REPO_DIR" branch --show-current 2>/dev/null || echo "main")
-    local now_str
-    now_str=$(date "+%d/%m/%Y • %H:%M:%S")
+UI_TITLE_WIDTH=34
 
-    # Limpa a tela de forma segura usando escape code ANSI
-    if [ -t 1 ]; then
-        printf "\033[H\033[2J" 2>/dev/null || true
+current_generation() {
+    readlink /nix/var/nix/profiles/system 2>/dev/null | grep -o 'system-[0-9]\+-link' | grep -o '[0-9]\+' || echo "1"
+}
+
+# Formata segundos como "7s" ou "1m12s".
+fmt_duration() {
+    local s="$1"
+    if [ "$s" -ge 60 ]; then
+        printf "%dm%02ds" $((s / 60)) $((s % 60))
+    else
+        printf "%ds" "$s"
     fi
-
-    echo -e "${C_BORDER}╭─────────────────────────────────────────────────────────────────────────────╮${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}              ${C_CYAN}██╗    ██╗██╗██╗     ██╗      ██████╗ ███████╗${C_RESET}                 ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}              ${C_CYAN}██║    ██║██║██║     ██║     ██╔═══██╗██╔════╝${C_RESET}                 ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}              ${C_BLUE}██║ █╗ ██║██║██║     ██║     ██║   ██║███████╗${C_RESET}                 ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}              ${C_BLUE}██║███╗██║██║██║     ██║     ██║   ██║╚════██║${C_RESET}                 ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}              ${C_CYAN}╚███╔███╔╝██║███████╗███████╗╚██████╔╝███████║${C_RESET}                 ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}               ${C_CYAN}╚══╝╚══╝ ╚═╝╚══════╝╚══════╝ ╚═════╝ ╚══════╝${C_RESET}                 ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}                                                                             ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}   ${C_BOLD}${C_CYAN}⚡  W I L L O S   S Y S T E M   C O R E   U P G R A D E   v 2 . 0  ⚡${C_RESET}    ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}├─────────────────────────────────────────────────────────────────────────────┤${C_RESET}"
-    printf "${C_BORDER}│${C_RESET}  ${C_MUTED}💻 Sistema:${C_RESET} ${C_BOLD}%-14s${C_RESET} ${C_MUTED}🐧 Kernel:${C_RESET} ${C_CYAN}%-15s${C_RESET}  ${C_MUTED}🏷️  Geração Atual:${C_RESET} ${C_YELLOW}#%-4s${C_RESET} ${C_BORDER}│${C_RESET}\n" "WillOS [${host_name}]" "$kernel_ver" "$current_gen"
-    printf "${C_BORDER}│${C_RESET}  ${C_MUTED}🌿 Branch:${C_RESET}  ${C_BLUE}%-14s${C_RESET} ${C_MUTED}📅 Data:${C_RESET}   ${C_MUTED}%-15s${C_RESET}  ${C_MUTED}👤 Operador:${C_RESET}      ${C_GREEN}%-4s${C_RESET} ${C_BORDER}│${C_RESET}\n" "$branch" "$now_str" "$USER"
-    echo -e "${C_BORDER}╰─────────────────────────────────────────────────────────────────────────────╯${C_RESET}"
-    echo ""
 }
 
+# Linha de tarefa: "  ✓ título            tempo"
+ui_row() {
+    local mark="$1" title="$2" right="${3:-}"
+    printf "  %b %-${UI_TITLE_WIDTH}s ${C_MUTED}%7s${C_RESET}\n" "$mark" "$title" "$right"
+}
+ui_ok()   { ui_row "${C_GREEN}✓${C_RESET}" "$1" "${2:-}"; }
+ui_fail() { ui_row "${C_RED}✗${C_RESET}" "$1" "${2:-}"; }
+ui_skip() { ui_row "${C_MUTED}-${C_RESET}" "$1" "${2:-}"; }
+
+# Detalhe recuado abaixo de uma tarefa.
+ui_detail() { echo -e "    $1${C_RESET}"; }
+ui_warn()   { echo -e "    ${C_YELLOW}! $1${C_RESET}"; }
+
+print_header() {
+    local host_name branch
+    host_name=$(hostname 2>/dev/null || echo "nixos")
+    branch=$(git -C "$REPO_DIR" branch --show-current 2>/dev/null || echo "main")
+    echo -e "${C_BOLD}rebuild${C_RESET} ${C_MUTED}· ${host_name} · ${branch:-main} · gen $(current_generation)${C_RESET}\n"
+}
+
+# As etapas não imprimem cabeçalho no terminal; só sinalizam a fase para o WillOS Center.
 print_step_header() {
-    local step_num="$1"
-    local step_total="$2"
-    local icon="$3"
-    local title="$4"
-    gui_phase "step${step_num}" "${title}"
-    echo -e "${C_BORDER}╭─[ ${C_BOLD}${C_CYAN}${step_num}/${step_total}${C_RESET}${C_BORDER} ] ${C_RESET}${icon}  ${C_BOLD}${C_CYAN}${title}${C_RESET}"
+    gui_phase "step$1" "$4"
 }
+print_step_done() { :; }
+print_step_fail() { :; }
 
-print_substep() {
-    local icon="$1"
-    local msg="$2"
-    echo -e "${C_BORDER}│  ${C_RESET}${icon} ${msg}"
-}
-
-print_step_done() {
-    local msg="$1"
-    echo -e "${C_BORDER}╰── ${C_GREEN}✔ ${msg}${C_RESET}\n"
-}
-
-print_step_fail() {
-    local msg="$1"
-    echo -e "${C_BORDER}╰── ${C_RED}✖ ${msg}${C_RESET}\n"
-}
+# Compatibilidade: ícone ignorado, mensagem recuada.
+print_substep() { ui_detail "$2"; }
 
 # ------------------------------------------------------------------------------
-# 🌀 MOTOR DE EXECUÇÃO COM HUD DINÂMICO & SPINNER EM TEMPO REAL
+# EXECUÇÃO COM SPINNER
 # ------------------------------------------------------------------------------
 run_with_dynamic_hud() {
     local title="$1"
-    local default_status="$2"
     shift 2
     local cmd=("$@")
 
@@ -209,137 +196,83 @@ run_with_dynamic_hud() {
     fi
 
     local frames=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
-    local spin_colors=("$C_CYAN" "$C_BLUE" "$C_WHITE" "$C_GREEN")
-    
     local logfile
     logfile=$(mktemp /tmp/rebuild_task.XXXXXX)
 
-    # Executa o comando em segundo plano capturando saída completa
     "${cmd[@]}" > "$logfile" 2>&1 &
     local pid=$!
 
-    # Esconde o cursor
-    tput civis 2>/dev/null || printf "\033[?25l" 2>/dev/null || true
+    local is_interactive=false
+    [ -t 1 ] && is_interactive=true
 
     local start_t
     start_t=$(date +%s)
     local i=0
-    local status_line="$default_status"
-    local is_interactive=false
-    if [ -t 1 ]; then
-        is_interactive=true
-    fi
 
     if [ "$is_interactive" = true ]; then
-        # Reserva 3 linhas dinâmicas no terminal
-        printf "\n\n\n\033[3A" 2>/dev/null || true
+        tput civis 2>/dev/null || printf "\033[?25l" 2>/dev/null || true
+        # Reserva 2 linhas: tarefa + status
+        printf "\n\n\033[2A" 2>/dev/null || true
     fi
 
     while kill -0 "$pid" 2>/dev/null; do
-        local frame="${frames[$((i % ${#frames[@]}))]}"
-        local color="${spin_colors[$(( (i / 2) % ${#spin_colors[@]} ))]}"
-        local curr_t
-        curr_t=$(date +%s)
-        local elapsed=$((curr_t - start_t))
-        local min=$((elapsed / 60))
-        local sec=$((elapsed % 60))
-
-        # Analisa o arquivo de log em tempo real para exibir o status inteligente
-        if [ -s "$logfile" ]; then
-            local raw_last
-            raw_last=$(tail -n 5 "$logfile" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 1 | tr -d '\r\n' || echo "")
-            if [[ "$raw_last" =~ building.*\.drv ]]; then
-                local drv_name
-                drv_name=$(echo "$raw_last" | sed "s/.*building '\/nix\/store\/[^-]*-//" | sed "s/\.drv'.*//" | cut -c1-35)
-                status_line="⚙️  Compilando: ${drv_name}..."
-            elif [[ "$raw_last" =~ copying.*path ]]; then
-                status_line="📥 Baixando & copiando closures da Nix Store..."
-            elif [[ "$raw_last" =~ updating.*menu|systemd-boot|grub ]]; then
-                status_line="🛡️  Configurando entradas do bootloader..."
-            elif [[ "$raw_last" =~ activating.*configuration ]]; then
-                status_line="🚀 Ativando nova geração e serviços systemd..."
-            elif [[ "$raw_last" =~ reloading|restarting ]]; then
-                status_line="🔄 Recarregando daemons de usuário..."
-            elif [[ "$raw_last" =~ eval ]]; then
-                status_line="🧠 Avaliando expressões Flake e Nixpkgs..."
-            elif [ -n "$raw_last" ]; then
-                status_line="$(echo "$raw_last" | cut -c1-55)"
-            fi
-        fi
-
-        # Barra de pulso animada
-        local bar_pos=$((i % 20))
-        local bar=""
-        for ((b=0; b<20; b++)); do
-            if [ $b -eq $bar_pos ] || [ $b -eq $(( (bar_pos + 1) % 20 )) ]; then
-                bar+="█"
-            elif [ $b -eq $(( (bar_pos + 2) % 20 )) ] || [ $b -eq $(( (bar_pos - 1 + 20) % 20 )) ]; then
-                bar+="▓"
-            else
-                bar+="░"
-            fi
-        done
-
         if [ "$is_interactive" = true ]; then
-            printf "\r\033[K${C_BORDER}│  ${color}${frame}${C_RESET} ${C_BOLD}${C_CYAN}%-38s${C_RESET} ${C_MUTED}⏱️  %02dm %02ds${C_RESET}\n" "$title" "$min" "$sec"
-            printf "\r\033[K${C_BORDER}│  ${C_BORDER}├─ [${C_CYAN}%s${C_BORDER}] ${C_YELLOW}EM ANDAMENTO${C_RESET}\n" "$bar"
-            printf "\r\033[K${C_BORDER}│  ${C_BORDER}└─ ${C_MUTED}Status:${C_RESET} ${C_MUTED}%-55s${C_RESET}\033[2A" "$status_line"
+            local elapsed=$(( $(date +%s) - start_t ))
+            local status_line=""
+            if [ -s "$logfile" ]; then
+                local raw_last
+                raw_last=$(tail -n 5 "$logfile" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 1 | tr -d '\r\n' || echo "")
+                if [[ "$raw_last" =~ building.*\.drv ]]; then
+                    status_line=$(echo "$raw_last" | sed "s/.*building '\/nix\/store\/[^-]*-//" | sed "s/\.drv'.*//")
+                else
+                    status_line="$raw_last"
+                fi
+            fi
+            local cols
+            cols=$(tput cols 2>/dev/null || echo 80)
+            status_line="${status_line:0:$((cols - 6))}"
+            printf "\r\033[K  ${C_CYAN}%s${C_RESET} %-${UI_TITLE_WIDTH}s ${C_MUTED}%7s${C_RESET}\n" \
+                "${frames[$((i % ${#frames[@]}))]}" "$title" "$(fmt_duration "$elapsed")"
+            printf "\r\033[K    ${C_MUTED}%s${C_RESET}\033[1A" "$status_line"
         fi
-
-        ((i++))
+        ((i++)) || true
         sleep 0.08
     done
 
     local exit_code=0
     wait "$pid" 2>/dev/null || exit_code=$?
 
-    # Restaura o cursor
-    tput cnorm 2>/dev/null || printf "\033[?25h" 2>/dev/null || true
-
-    local total_elapsed=$(( $(date +%s) - start_t ))
-    local min_tot=$((total_elapsed / 60))
-    local sec_tot=$((total_elapsed % 60))
+    local took
+    took=$(fmt_duration $(( $(date +%s) - start_t )))
 
     if [ "$is_interactive" = true ]; then
-        # Limpa as 3 linhas do HUD
-        printf "\r\033[K\n\r\033[K\n\r\033[K\033[2A" 2>/dev/null || true
+        tput cnorm 2>/dev/null || printf "\033[?25h" 2>/dev/null || true
+        # Limpa as 2 linhas do spinner
+        printf "\r\033[K\n\r\033[K\033[1A" 2>/dev/null || true
     fi
 
     if [ "$exit_code" -eq 0 ]; then
-        printf "\r\033[K${C_BORDER}│  ${C_GREEN}✔${C_RESET} ${C_BOLD}${title}${C_RESET} ${C_GREEN}concluído em %02dm %02ds!${C_RESET}\n" "$min_tot" "$sec_tot"
+        ui_ok "$title" "$took"
         rm -f "$logfile"
         return 0
-    else
-        local persistent_log="/tmp/willos-rebuild.log"
-        cp "$logfile" "$persistent_log" 2>/dev/null || true
-
-        printf "\r\033[K${C_BORDER}│  ${C_RED}✖${C_RESET} ${C_BOLD}${title}${C_RESET} ${C_RED}falhou após %02dm %02ds (Código: ${exit_code})!${C_RESET}\n\n" "$min_tot" "$sec_tot"
-
-        local total_lines
-        total_lines=$(wc -l < "$logfile" 2>/dev/null || echo "0")
-
-        echo -e "${C_RED}╔═════════════════════════════════════════════════════════════════════════════╗${C_RESET}"
-        echo -e "${C_RED}║  ❌  RELATÓRIO DE ERRO DETALHADO DO WILLOS REBUILD                          ║${C_RESET}"
-        echo -e "${C_RED}╚═════════════════════════════════════════════════════════════════════════════╝${C_RESET}"
-
-        if [ ! -s "$logfile" ] || [ "$total_lines" -eq 0 ]; then
-            echo -e "${C_YELLOW}⚠️  O processo finalizou com código de erro ${exit_code} sem emitir dados no stdout/stderr.${C_RESET}"
-            echo -e "${C_MUTED}Comando executado:${C_RESET} ${C_CYAN}${cmd[*]}${C_RESET}\n"
-        elif [ "$total_lines" -le 100 ]; then
-            cat "$logfile" 2>/dev/null || echo "Nenhum log gravado."
-        else
-            echo -e "${C_YELLOW}⚠️  Log extenso (${total_lines} linhas). Exibindo as últimas 60 linhas de saída:${C_RESET}\n"
-            tail -n 60 "$logfile" 2>/dev/null || echo "Nenhum log gravado."
-        fi
-
-        echo -e "\n${C_RED}─────────────────────────────────────────────────────────────────────────────${C_RESET}"
-        echo -e "${C_CYAN}📄 Log completo gravado em:${C_RESET} ${C_BOLD}${C_YELLOW}${persistent_log}${C_RESET}"
-        echo -e "${C_MUTED}🔍 Para ver todo o log:${C_RESET}     ${C_BOLD}cat ${persistent_log}${C_RESET}  ${C_MUTED}ou${C_RESET}  ${C_BOLD}less ${persistent_log}${C_RESET}"
-        echo -e "${C_RED}─────────────────────────────────────────────────────────────────────────────${C_RESET}\n"
-
-        rm -f "$logfile"
-        return "$exit_code"
     fi
+
+    local persistent_log="/tmp/willos-rebuild.log"
+    cp "$logfile" "$persistent_log" 2>/dev/null || true
+
+    ui_fail "$title" "$took"
+    if [ -s "$logfile" ]; then
+        echo ""
+        printf "%b" "$C_MUTED"
+        tail -n 20 "$logfile" 2>/dev/null | sed "s/^/    /"
+        printf "%b\n" "$C_RESET"
+    else
+        ui_detail "${C_MUTED}sem saída (código ${exit_code}): ${cmd[*]}"
+    fi
+    ui_detail "${C_MUTED}log: ${persistent_log}"
+
+    rm -f "$logfile"
+    return "$exit_code"
 }
 
 # Versão sem HUD para o WillOS Center: repassa cada linha em tempo real.
@@ -408,8 +341,6 @@ ensure_sufficient_memory_and_swap() {
             avail_kb=$(df -k "/" 2>/dev/null | awk 'NR==2 {print $4}' || echo "0")
             local free_disk_gb=$(( avail_kb / 1048576 ))
             if [ "$free_disk_gb" -ge 8 ]; then
-                print_substep "⚠️" "${C_YELLOW}Alerta de Memória:${C_RESET} ${ram_gb}GB RAM e ${swap_gb}GB Swap detectados."
-                print_substep "🛡️" "${C_CYAN}Ativando Swap de emergência de 4GB para proteger contra SIGKILL (OOM Killer)...${C_RESET}"
 
                 local swap_path="/tmp/willos_emergency.swap"
                 if [ ! -f "$swap_path" ]; then
@@ -418,13 +349,13 @@ ensure_sufficient_memory_and_swap() {
                         sudo mkswap "$swap_path" >/dev/null 2>&1 || true
                         if sudo swapon "$swap_path" 2>/dev/null; then
                             EMERGENCY_SWAP_FILE="$swap_path"
-                            print_substep "✔" "${C_GREEN}Swap temporário de 4GB ativado com sucesso!${C_RESET}"
+                            ui_warn "pouca RAM (${ram_gb}GB, swap ${swap_gb}GB): swap temporário de 4GB ativado"
                         fi
                     fi
                 elif ! swapon --show=NAME -no 2>/dev/null | grep -q "$swap_path"; then
                     if sudo swapon "$swap_path" 2>/dev/null; then
                         EMERGENCY_SWAP_FILE="$swap_path"
-                        print_substep "✔" "${C_GREEN}Swap temporário reativado com sucesso!${C_RESET}"
+                        ui_warn "pouca RAM (${ram_gb}GB, swap ${swap_gb}GB): swap temporário reativado"
                     fi
                 fi
             fi
@@ -793,82 +724,38 @@ show_preflight_audit() {
     local matched_disks=0
     local missing_disks=0
 
-    echo -e "${C_BORDER}╭─────────────────────────────────────────────────────────────────────────────╮${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}  ${C_BOLD}${C_YELLOW}🔍 AUDITORIA DE CONFIGURAÇÃO & CONFIRMAÇÃO PRÉVIA${C_RESET}                          ${C_BORDER}│${C_RESET}"
-    echo -e "${C_BORDER}├─────────────────────────────────────────────────────────────────────────────┤${C_RESET}"
-    printf "${C_BORDER}│${C_RESET}  ${C_MUTED}🎯 Sistema WillOS     :${C_RESET} ${C_BOLD}${C_GREEN}%-20s${C_RESET} ${C_MUTED}🏷️ Hostname Destino:${C_RESET} ${C_CYAN}%-14s${C_RESET} ${C_BORDER}│${C_RESET}\n" "willos" "$target_hn"
-    printf "${C_BORDER}│${C_RESET}  ${C_MUTED}💻 Hostname Atual     :${C_RESET} ${C_YELLOW}%-20s${C_RESET} ${C_MUTED}🌿 Branch Git      :${C_RESET} ${C_BLUE}%-14s${C_RESET} ${C_BORDER}│${C_RESET}\n" "$current_hn" "$branch"
-    printf "${C_BORDER}│${C_RESET}  ${C_MUTED}🧠 CPU Identificada   :${C_RESET} ${C_CYAN}%-20s${C_RESET} ${C_MUTED}🎮 Driver GPU      :${C_RESET} ${C_CYAN}%-14s${C_RESET} ${C_BORDER}│${C_RESET}\n" "$host_cpu" "$host_gpu"
-    echo -e "${C_BORDER}├─────────────────────────────────────────────────────────────────────────────┤${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}  ${C_BOLD}${C_CYAN}💽 DISCOS & PARTIÇÕES MAPEADAS NO HARDWARE LOCAL:${C_RESET}                           ${C_BORDER}│${C_RESET}"
+    local kv="  ${C_MUTED}%-9s${C_RESET}%b\n"
 
-    if [ -z "$disks_raw" ]; then
-        echo -e "${C_BORDER}│${C_RESET}  ${C_MUTED}Nenhuma partição explícita encontrada em hardware-configuration.nix${C_RESET}       ${C_BORDER}│${C_RESET}"
+    if [ "$target_hn" = "$current_hn" ]; then
+        printf "$kv" "host" "$current_hn"
     else
-        while IFS='|' read -r kind mount dev fstype; do
-            [ -z "$kind" ] && continue
-            ((total_disks++)) || true
-            local status
-            status=$(check_single_disk_status "$kind" "$mount" "$dev" "$fstype")
-
-            local status_badge=""
-            if [ "$status" = "MOUNTED" ]; then
-                status_badge="${C_GREEN}✔ Montado e Ativo${C_RESET}"
-                ((matched_disks++)) || true
-            elif [ "$status" = "PRESENT" ]; then
-                status_badge="${C_CYAN}✔ Presente no HW${C_RESET} "
-                ((matched_disks++)) || true
-            else
-                status_badge="${C_RED}✖ NÃO ENCONTRADO${C_RESET} "
-                ((missing_disks++)) || true
-            fi
-
-            local label="$mount"
-            if [ "$kind" = "LUKS" ]; then
-                label="LUKS ($mount)"
-                if [ ${#label} -gt 16 ]; then
-                    label="${label:0:13}..."
-                fi
-            fi
-
-            local dev_short="$dev"
-            if [ ${#dev_short} -gt 30 ]; then
-                dev_short="...${dev_short: -27}"
-            fi
-
-            printf "${C_BORDER}│${C_RESET}   ${C_CYAN}%-4s${C_RESET} ${C_BOLD}%-16s${C_RESET} ${C_MUTED}%-30s${C_RESET} %-23b ${C_BORDER}│${C_RESET}\n" "$kind" "$label" "$dev_short" "$status_badge"
-        done <<< "$disks_raw"
+        printf "$kv" "host" "$current_hn ${C_MUTED}→${C_RESET} ${C_CYAN}$target_hn${C_RESET}"
     fi
+    printf "$kv" "cpu" "$host_cpu"
+    printf "$kv" "gpu" "$host_gpu"
 
-    echo -e "${C_BORDER}├─────────────────────────────────────────────────────────────────────────────┤${C_RESET}"
-    echo -e "${C_BORDER}│${C_RESET}  ${C_BOLD}${C_CYAN}⚡ AÇÕES E ATUALIZAÇÕES QUE SERÃO EXECUTADAS:${C_RESET}                              ${C_BORDER}│${C_RESET}"
-    
-    local op_action="Ativar imediatamente (switch)"
-    if [ "$action" = "boot" ]; then op_action="Apenas no bootloader (boot)"; fi
-    if [ "$action" = "test" ]; then op_action="Teste temporário (test)"; fi
-    printf "${C_BORDER}│${C_RESET}  • ${C_MUTED}Modo de Execução  :${C_RESET} ${C_BOLD}${C_YELLOW}%-53s${C_RESET} ${C_BORDER}│${C_RESET}\n" "$op_action"
+    local op_action="switch"
+    [ "$action" = "boot" ] && op_action="boot ${C_MUTED}(só no bootloader)${C_RESET}"
+    [ "$action" = "test" ] && op_action="test ${C_MUTED}(temporário)${C_RESET}"
+    printf "$kv" "modo" "$op_action"
 
-    local flake_str="${C_MUTED}Não (Preserva versões fixadas no flake.lock)${C_RESET}"
     if [ "$do_flake_update" = true ]; then
-        flake_str="${C_GREEN}${C_BOLD}SIM (Atualizará todos os pacotes upstream via nix flake update)${C_RESET}"
-    fi
-    printf "${C_BORDER}│${C_RESET}  • ${C_MUTED}Upgrade de Flake  :${C_RESET} %-62b ${C_BORDER}│${C_RESET}\n" "$flake_str"
-
-    local agent_str="${C_GREEN}${C_BOLD}SIM (Sempre atualiza typedbywill/agent-proxy)${C_RESET}"
-    if [ "$skip_pull" = true ]; then
-        agent_str="${C_YELLOW}Ignorado (Modo offline / sem sincronização remota)${C_RESET}"
-    fi
-    printf "${C_BORDER}│${C_RESET}  • ${C_MUTED}Agent Proxy       :${C_RESET} %-62b ${C_BORDER}│${C_RESET}\n" "$agent_str"
-
-    local git_str="${C_CYAN}Pull (rebase) origin/$branch + Push pós-rebuild${C_RESET}"
-    if [ "$skip_pull" = true ] && [ "$skip_push" = true ]; then
-        git_str="${C_YELLOW}Modo Totalmente Offline (Pull e Push desativados)${C_RESET}"
+        printf "$kv" "flake" "${C_YELLOW}upgrade de todos os inputs${C_RESET}"
     elif [ "$skip_pull" = true ]; then
-        git_str="${C_YELLOW}Modo Rápido / Sem Pull (Push ativado pós-rebuild)${C_RESET}"
-    elif [ "$skip_push" = true ]; then
-        git_str="${C_YELLOW}Modo Local (Pull ativado, Push desativado)${C_RESET}"
+        printf "$kv" "flake" "sem upgrade"
+    else
+        printf "$kv" "flake" "sem upgrade ${C_MUTED}(agent-proxy atualizado)${C_RESET}"
     fi
-    printf "${C_BORDER}│${C_RESET}  • ${C_MUTED}Sincronização Git :${C_RESET} %-62b ${C_BORDER}│${C_RESET}\n" "$git_str"
+
+    local git_str="pull + push ${C_MUTED}origin/$branch${C_RESET}"
+    if [ "$skip_pull" = true ] && [ "$skip_push" = true ]; then
+        git_str="${C_YELLOW}offline${C_RESET} ${C_MUTED}(sem pull e sem push)${C_RESET}"
+    elif [ "$skip_pull" = true ]; then
+        git_str="push ${C_MUTED}(sem pull)${C_RESET}"
+    elif [ "$skip_push" = true ]; then
+        git_str="pull ${C_MUTED}(sem push)${C_RESET}"
+    fi
+    printf "$kv" "git" "$git_str"
 
     local status_output
     status_output=$(git -C "$REPO_DIR" status --short 2>/dev/null || echo "")
@@ -876,28 +763,52 @@ show_preflight_audit() {
     if [ -n "$status_output" ]; then
         changed_count=$(echo "$status_output" | grep -c -v '^[[:space:]]*$' || echo "0")
     fi
-    printf "${C_BORDER}│${C_RESET}  • ${C_MUTED}Arquivos Locais   :${C_RESET} ${C_YELLOW}%-53s${C_RESET} ${C_BORDER}│${C_RESET}\n" "${changed_count} arquivo(s) com alterações pendentes"
+    printf "$kv" "mudanças" "${changed_count} arquivo(s)"
 
-    local next_gen=$((current_gen + 1))
-    printf "${C_BORDER}│${C_RESET}  • ${C_MUTED}Geração NixOS     :${C_RESET} ${C_YELLOW}#${current_gen}${C_RESET} ──▶ ${C_GREEN}#${next_gen} (Nova geração do sistema)${C_RESET}             ${C_BORDER}│${C_RESET}\n"
+    local disk_line=""
+    local missing_lines=()
+    if [ -n "$disks_raw" ]; then
+        while IFS='|' read -r kind mount dev fstype; do
+            [ -z "$kind" ] && continue
+            ((total_disks++)) || true
+            local status
+            status=$(check_single_disk_status "$kind" "$mount" "$dev" "$fstype")
 
-    echo -e "${C_BORDER}╰─────────────────────────────────────────────────────────────────────────────╯${C_RESET}"
+            local label="$mount"
+            [ "$kind" = "LUKS" ] && label="luks:$mount"
+
+            [ -n "$disk_line" ] && disk_line+=" ${C_MUTED}·${C_RESET} "
+            if [ "$status" = "MISSING" ]; then
+                ((missing_disks++)) || true
+                disk_line+="${label} ${C_RED}faltando${C_RESET}"
+                missing_lines+=("$kind $label $dev")
+            else
+                ((matched_disks++)) || true
+                disk_line+="${label} ${C_GREEN}ok${C_RESET}"
+            fi
+        done <<< "$disks_raw"
+    else
+        disk_line="${C_MUTED}nenhum declarado em hardware-configuration.nix${C_RESET}"
+    fi
+    printf "$kv" "discos" "$disk_line"
+
+    printf "$kv" "geração" "$current_gen ${C_MUTED}→${C_RESET} $((current_gen + 1))"
+    echo ""
 
     if [ "$missing_disks" -gt 0 ]; then
-        echo -e "${C_RED}${C_BOLD}⚠️  ALERTA DE SEGURANÇA:${C_RESET} ${C_YELLOW}${missing_disks} disco(s)/partição(ões) do hardware local NÃO foram encontrados!${C_RESET}"
-        echo -e "${C_MUTED}    Verifique o seu hardware-configuration.nix antes de continuar.${C_RESET}\n"
-    else
-        echo -e "${C_GREEN}${C_BOLD}✔  COMPATIBILIDADE CONFIRMADA:${C_RESET} ${C_MUTED}Todos os ${matched_disks} discos/mappers da configuração local correspondem a este hardware.${C_RESET}\n"
+        local m
+        for m in "${missing_lines[@]}"; do
+            echo -e "  ${C_RED}✗ ${m}${C_RESET}"
+        done
+        echo -e "  ${C_YELLOW}! ${missing_disks} disco(s) não encontrado(s): confira o hardware-configuration.nix${C_RESET}\n"
     fi
 }
 
 # Diálogo interativo de confirmação pré-rebuild
 interactive_preflight_confirm() {
+    show_preflight_audit "$action" "$do_flake_update" "$skip_pull" "$skip_push"
     while true; do
-        show_preflight_audit "$action" "$do_flake_update" "$skip_pull" "$skip_push"
-
-        local prompt_msg="${C_BOLD}${C_CYAN}Deseja prosseguir com o rebuild do WillOS?${C_RESET} [${C_GREEN}S${C_RESET}/n]: "
-        echo -ne "$prompt_msg"
+        echo -ne "${C_BOLD}Continuar?${C_RESET} [S/n] "
         local user_input=""
         read -r user_input || true
         user_input=$(echo "$user_input" | tr '[:upper:]' '[:lower:]' | xargs)
@@ -906,56 +817,41 @@ interactive_preflight_confirm() {
             echo ""
             return 0
         elif [ "$user_input" = "n" ] || [ "$user_input" = "nao" ] || [ "$user_input" = "não" ] || [ "$user_input" = "no" ] || [ "$user_input" = "cancel" ]; then
-            echo -e "\n${C_RED}✖ Rebuild cancelado pelo operador. Nenhuma modificação foi aplicada.${C_RESET}\n"
+            echo -e "${C_MUTED}cancelado.${C_RESET}"
             exit 0
         else
-            echo -e "\n${C_RED}Opção não reconhecida. Responda 's' para confirmar ou 'n' para cancelar.${C_RESET}\n"
-            sleep 1.5
-            print_header
+            echo -e "${C_MUTED}responda s ou n.${C_RESET}"
         fi
     done
 }
 
-# ------------------------------------------------------------------------------
-# 📖 CENTRAL DE AJUDA
-# ------------------------------------------------------------------------------
 print_help() {
-    print_header
-    echo -e "${C_BOLD}${C_CYAN}USO:${C_RESET} rebuild [OPÇÕES] [MENSAGEM_DE_COMMIT]"
-    echo ""
-    echo -e "${C_BOLD}${C_YELLOW}OPÇÕES DE CONTROLE & SEGURANÇA:${C_RESET}"
-    echo -e "  ${C_GREEN}-y, --yes${C_RESET}              Pula a confirmação interativa de segurança pré-rebuild"
-    echo -e "  ${C_GREEN}--dry-run, --info${C_RESET}      Apenas audita configuração local, discos e atualizações sem aplicar nada"
-    echo -e "  ${C_GREEN}--no-app-update-check${C_RESET}  Desativa a consulta de atualizações individuais de apps"
-    echo -e "  ${C_GREEN}--gui${C_RESET}                  Saída para o WillOS Center (texto puro, fases, sudo via askpass)"
-    echo ""
-    echo -e "${C_BOLD}${C_YELLOW}OPÇÕES DE COMPILAÇÃO & ATUALIZAÇÃO:${C_RESET}"
-    echo -e "  ${C_GREEN}-u, --upgrade${C_RESET}          Atualiza todos os inputs do Flake (nix flake update) antes do rebuild"
-    echo -e "  ${C_GREEN}--boot${C_RESET}                 Apenas adiciona a nova geração ao bootloader sem ativar imediatamente"
-    echo -e "  ${C_GREEN}--test${C_RESET}                 Testa a configuração temporariamente sem torná-la padrão"
-    echo -e "  ${C_GREEN}--show-trace${C_RESET}           Exibe o trace completo em caso de erros de compilação Nix"
-    echo -e "  ${C_GREEN}--fast, --no-pull${C_RESET}      Pula a sincronização remota inicial do Git (modo offline/rápido)"
-    echo -e "  ${C_GREEN}--no-push${C_RESET}              Aplica o rebuild localmente sem enviar commits para o GitHub"
-    echo -e "  ${C_GREEN}-h, --help${C_RESET}             Exibe esta central de ajuda"
-    echo ""
-    echo -e "${C_BOLD}${C_YELLOW}EXEMPLOS:${C_RESET}"
-    echo -e "  ${C_MUTED}# Rebuild padrão interativo com auditoria de discos:${C_RESET}"
-    echo -e "  ${C_CYAN}rebuild${C_RESET}"
-    echo ""
-    echo -e "${C_MUTED}# Apenas inspecionar compatibilidade de hardware e discos sem rebuild:${C_RESET}"
-    echo -e "  ${C_CYAN}rebuild --info${C_RESET}"
-    echo ""
-    echo -e "${C_MUTED}# Rebuild com mensagem personalizada:${C_RESET}"
-    echo -e "  ${C_CYAN}rebuild \"adicionando novos scripts e temas\"${C_RESET}"
-    echo ""
-    echo -e "${C_MUTED}# Grande atualização com upgrade de todas as dependências do Flake:${C_RESET}"
-    echo -e "  ${C_CYAN}rebuild --upgrade \"grande atualização do sistema\"${C_RESET}"
-    echo ""
-    exit 0
+    cat <<EOF
+uso: rebuild [opções] [mensagem de commit]
+
+controle
+  -y, --yes               pula a confirmação
+  --dry-run, --info       só mostra o resumo (host, discos, git), sem aplicar
+  --no-app-update-check   não consulta atualizações de apps
+  --gui                   saída em texto puro para o WillOS Center
+
+build
+  -u, --upgrade           nix flake update antes do rebuild
+  --boot                  adiciona ao bootloader sem ativar agora
+  --test                  ativa temporariamente, sem virar padrão
+  --show-trace            trace completo em erros do Nix
+  --fast, --no-pull       pula o git pull
+  --no-push               não envia o commit para o GitHub
+  -h, --help              esta ajuda
+
+exemplos
+  rebuild
+  rebuild --info
+  rebuild "novos scripts e temas"
+  rebuild --upgrade "atualização geral"
+EOF
 }
 
-# ------------------------------------------------------------------------------
-# 🚀 FUNÇÃO PRINCIPAL
 # ------------------------------------------------------------------------------
 main() {
     local total_steps=5
