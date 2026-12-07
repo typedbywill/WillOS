@@ -116,6 +116,8 @@ in
   # Sessão Wayland com integração systemd; o Caelestia é iniciado pelo Hyprland.
   programs.hyprland = {
     enable = true;
+    package = inputs.nixpkgs-hyprland.legacyPackages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+    portalPackage = inputs.nixpkgs-hyprland.legacyPackages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland;
     withUWSM = true;
     xwayland.enable = true;
   };
@@ -270,6 +272,12 @@ in
       user = local.username;
     };
     defaultSession = "hyprland-uwsm";
+  };
+
+  # Permite que serviços como root (ex.: willos-auto-sync) leiam o repositório do usuário no Nix/libgit2.
+  programs.git = {
+    enable = true;
+    config.safe.directory = "*";
   };
 
   # Núcleo do sistema. Apps comuns ficam em apps.json (Global), editável pelo WillOS Center.

@@ -5,6 +5,12 @@
 
 set -eo pipefail
 
+# Nunca executa o rebuild inteiro como root (via `sudo rebuild`), pois isso
+# altera o dono de `.git/index` e trava o `git pull` sem agente SSH do usuário.
+if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    exec sudo -u "$SUDO_USER" -- "${BASH_SOURCE[0]}" "$@"
+fi
+
 # ------------------------------------------------------------------------------
 # 🎨 PALETA DE CORES ANSI DO TERMINAL (HERDA DO TERMINAL / CAELESTIA)
 # ------------------------------------------------------------------------------
@@ -1016,7 +1022,7 @@ main() {
     if [ "$skip_pull" = true ]; then
         ui_skip "git pull" "pulado"
     else
-        if ! run_with_dynamic_hud "git pull" "" git -C "$REPO_DIR" pull --rebase --autostash origin "$branch"; then
+        if ! run_with_dynamic_hud "git pull" "" env GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}" git -C "$REPO_DIR" pull --rebase --autostash origin "$branch"; then
             ui_warn "sem conexão com origin, seguindo local"
         fi
     fi
@@ -1133,7 +1139,7 @@ main() {
     fi
 
     local rebuild_success=false
-    if run_with_dynamic_hud "nixos-rebuild $action" "" sudo FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
+    if run_with_dynamic_hud "nixos-rebuild $action" "" env FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --sudo --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
         rebuild_success=true
     else
         local persistent_log="/tmp/willos-rebuild.log"
@@ -1155,7 +1161,7 @@ main() {
             [ ${#apple_inputs[@]} -gt 0 ] || apple_inputs=("apple-fonts/sf-pro" "apple-fonts/sf-mono")
             if nix flake update "${apple_inputs[@]}" --flake "$REPO_DIR" >/dev/null 2>&1 || nix flake update apple-fonts --flake "$REPO_DIR" >/dev/null 2>&1; then
                 run_git -C "$REPO_DIR" add flake.lock >/dev/null 2>&1 || true
-                if run_with_dynamic_hud "nixos-rebuild $action (retry)" "" sudo FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
+                if run_with_dynamic_hud "nixos-rebuild $action (retry)" "" env FLAKE_DIR="$REPO_DIR" nixos-rebuild "$action" --sudo --impure --flake "$REPO_DIR#willos" "${rebuild_args[@]}"; then
                     rebuild_success=true
                 fi
             fi
@@ -1314,7 +1320,7 @@ main() {
 
     if [ "$skip_push" = true ]; then
         ui_skip "push" "pulado"
-    elif ! run_with_dynamic_hud "push origin/$branch" "" git -C "$REPO_DIR" push origin "$branch"; then
+    elif ! run_with_dynamic_hud "push origin/$branch" "" env GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}" git -C "$REPO_DIR" push origin "$branch"; then
         ui_warn "push falhou; o rebuild local está aplicado"
     fi
 
