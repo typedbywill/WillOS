@@ -65,7 +65,7 @@ As regras são intencionais:
 │   └── willos-center/         # Empacota a interface, o lançador e o askpass gráfico
 └── dotfiles/                  # Arquivos de configuração dos utilitários
     ├── hypr/
-    │   ├── hyprland.conf      # Configuração do compositor Hyprland
+    │   ├── hyprland.lua       # Configuração do compositor Hyprland (API Lua, Hyprland >= 0.57)
     │   ├── scheme/            # Esquema de cores e tema
     │   └── scripts/           # Scripts de display virtual automático e workspaces por monitor
     ├── willos-center/         # Interface QML (Quickshell) da central de controle

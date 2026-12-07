@@ -116,8 +116,6 @@ in
   # Sessão Wayland com integração systemd; o Caelestia é iniciado pelo Hyprland.
   programs.hyprland = {
     enable = true;
-    package = inputs.nixpkgs-hyprland.legacyPackages.${pkgs.stdenv.hostPlatform.system}.hyprland;
-    portalPackage = inputs.nixpkgs-hyprland.legacyPackages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland;
     withUWSM = true;
     xwayland.enable = true;
   };

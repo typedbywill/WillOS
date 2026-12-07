@@ -7,6 +7,7 @@
 set -u
 
 export PATH="$PATH:/run/current-system/sw/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin"
+source "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/hypr-lua.sh"
 
 if ! command -v hyprctl >/dev/null 2>&1; then
     echo "Erro: hyprctl nao foi encontrado." >&2
@@ -105,7 +106,7 @@ moved_windows=0
 failed=0
 
 for workspace_id in "${local_workspace_ids[@]}"; do
-    if hyprctl dispatch moveworkspacetomonitor \
+    if hypr_dispatch moveworkspacetomonitor \
         "$workspace_id" "$target_monitor" >/dev/null 2>&1; then
         ((moved_workspaces += 1))
     else
@@ -120,10 +121,10 @@ for row in "${rescue_rows[@]}"; do
     # Associa primeiro o destino ao monitor correto, inclusive quando ele ainda
     # nao existe, e depois move somente a janela para nao carregar o numero
     # antigo/inacessivel junto com ela.
-    hyprctl dispatch moveworkspacetomonitor \
+    hypr_dispatch moveworkspacetomonitor \
         "$target_workspace" "$target_monitor" >/dev/null 2>&1 || true
 
-    if hyprctl dispatch movetoworkspacesilent \
+    if hypr_dispatch movetoworkspacesilent \
         "$target_workspace,address:$address" >/dev/null 2>&1; then
         echo "Janela $address: workspace $source_workspace -> $target_workspace"
         ((moved_windows += 1))

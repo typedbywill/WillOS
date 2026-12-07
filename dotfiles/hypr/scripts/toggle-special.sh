@@ -8,6 +8,7 @@
 # ==============================================================================
 
 export PATH="$PATH:/run/current-system/sw/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin"
+source "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/hypr-lua.sh"
 
 WORKSPACE="$1"
 CLASS_REGEX="$2"
@@ -33,7 +34,7 @@ CURRENT_SPECIAL=$(echo "$MONITORS_JSON" | jq -r '.[] | select(.focused == true) 
 
 if [ "$CURRENT_SPECIAL" = "special:$WORKSPACE" ]; then
     # Se já estiver aberto no monitor atual, fecha (toggle)
-    hyprctl dispatch togglespecialworkspace "$WORKSPACE"
+    hypr_dispatch togglespecialworkspace "$WORKSPACE"
     exit 0
 fi
 
@@ -53,4 +54,4 @@ if [ "$HAS_WINDOW" = "0" ] || [ -z "$HAS_WINDOW" ]; then
 fi
 
 # 3. Abre o workspace especial no monitor focado
-hyprctl dispatch togglespecialworkspace "$WORKSPACE"
+hypr_dispatch togglespecialworkspace "$WORKSPACE"

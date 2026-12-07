@@ -11,7 +11,7 @@ Nenhuma configuração particular de hardware, identidade pessoal, caminhos loca
 
 ### 1. Configurações de GPU e Drivers de Vídeo
 - **PROIBIDO**: Definir `AQ_DRM_DEVICES`, caminhos fixos de `/dev/dri/*` ou forçar drivers de vídeo em:
-  - `dotfiles/hypr/hyprland.conf`
+  - `dotfiles/hypr/hyprland.lua`
   - `home.nix` (ex: `xdg.configFile."uwsm/env"`)
   - `configuration.nix`
 - **COMO FAZER**:
@@ -22,7 +22,7 @@ Nenhuma configuração particular de hardware, identidade pessoal, caminhos loca
   - O módulo [`modules/gpu.nix`](modules/gpu.nix) gerencia de forma dinâmica e automática a injeção condicional de drivers, aceleração de hardware e variáveis do Aquamarine/Hyprland (`AQ_DRM_DEVICES`).
 
 ### 2. Monitores e Telas
-- **PROIBIDO**: Definir resoluções, taxas de atualização ou posições de monitores físicos em `dotfiles/hypr/hyprland.conf`.
+- **PROIBIDO**: Definir resoluções, taxas de atualização ou posições de monitores físicos em `dotfiles/hypr/hyprland.lua`.
 - **COMO FAZER**:
   - A configuração inicial de telas fica em `local-config.nix` (`willos.local.hyprlandMonitors`).
   - O arquivo editável no sistema ativo é `~/.config/hypr/monitors.conf` (gerenciado pelo utilitário de display `nwg-displays`).

@@ -10,6 +10,7 @@
 # ==============================================================================
 
 export PATH="$PATH:/run/current-system/sw/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin"
+source "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/hypr-lua.sh"
 
 ACTION="${1:-switch}" # switch, send, move, movesilent, insert, insertsilent
 NUM="${2:-1}"
@@ -36,9 +37,9 @@ monitors_json=$(hyprctl -j monitors 2>/dev/null)
 if [ -z "$monitors_json" ] || [ "$monitors_json" = "[]" ]; then
     # Fallback se não conseguir consultar monitores
     case "$ACTION" in
-        switch) hyprctl dispatch workspace "$NUM" ;;
-        send|move|insert) hyprctl dispatch movetoworkspace "$NUM" ;;
-        movesilent|insertsilent) hyprctl dispatch movetoworkspacesilent "$NUM" ;;
+        switch) hypr_dispatch workspace "$NUM" ;;
+        send|move|insert) hypr_dispatch movetoworkspace "$NUM" ;;
+        movesilent|insertsilent) hypr_dispatch movetoworkspacesilent "$NUM" ;;
     esac
     exit 0
 fi
@@ -64,8 +65,8 @@ BLOCK_END=$(( (MON_IDX * WS_PER_MONITOR) + WS_PER_MONITOR ))
 # Envia a janela focada ao workspace alvo sem reordenar os demais: nenhuma
 # janela e' empurrada e o foco acompanha a janela movida.
 send_window() {
-    hyprctl dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
-    hyprctl dispatch movetoworkspace "$TARGET_WS"
+    hypr_dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
+    hypr_dispatch movetoworkspace "$TARGET_WS"
 }
 
 # ------------------------------------------------------------------------------
@@ -82,8 +83,8 @@ move_focused() {
         printf 'dispatch moveworkspacetomonitor %s %s\n' "$TARGET_WS" "$FOCUSED_MON"
         printf 'dispatch %s %s,address:%s\n' "$final_cmd" "$TARGET_WS" "$focused_addr"
     else
-        hyprctl dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
-        hyprctl dispatch "$final_cmd" "$TARGET_WS,address:$focused_addr"
+        hypr_dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
+        hypr_dispatch "$final_cmd" "$TARGET_WS,address:$focused_addr"
     fi
 }
 
@@ -117,8 +118,8 @@ move_with_insert() {
 
     # Sem janela focada: comportamento padrao
     if [ -z "$focused_addr" ] || ! [[ "$source_ws" =~ ^-?[0-9]+$ ]]; then
-        hyprctl dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
-        hyprctl dispatch "$final_cmd" "$TARGET_WS"
+        hypr_dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
+        hypr_dispatch "$final_cmd" "$TARGET_WS"
         return
     fi
 
@@ -144,9 +145,9 @@ move_with_insert() {
 
     shift_ws() { # move todas as janelas (exceto a focada) de $1 para $2
         local from="$1" to="$2" a
-        cmds+=("dispatch moveworkspacetomonitor $to $FOCUSED_MON")
+        cmds+=("dispatch $(hypr_lua moveworkspacetomonitor "$to" "$FOCUSED_MON")")
         for a in ${ws_windows[$from]}; do
-            cmds+=("dispatch movetoworkspacesilent $to,address:$a")
+            cmds+=("dispatch $(hypr_lua movetoworkspacesilent "$to,address:$a")")
         done
     }
 
@@ -188,8 +189,8 @@ move_with_insert() {
         fi
     fi
 
-    cmds+=("dispatch moveworkspacetomonitor $TARGET_WS $FOCUSED_MON")
-    cmds+=("dispatch $final_cmd $TARGET_WS,address:$focused_addr")
+    cmds+=("dispatch $(hypr_lua moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON")")
+    cmds+=("dispatch $(hypr_lua "$final_cmd" "$TARGET_WS,address:$focused_addr")")
 
     local batch
     batch=$(printf '%s ; ' "${cmds[@]}")
@@ -204,9 +205,9 @@ move_with_insert() {
 
 case "$ACTION" in
     switch)
-        hyprctl dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
-        hyprctl dispatch focusmonitor "$FOCUSED_MON" >/dev/null 2>&1
-        hyprctl dispatch workspace "$TARGET_WS"
+        hypr_dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
+        hypr_dispatch focusmonitor "$FOCUSED_MON" >/dev/null 2>&1
+        hypr_dispatch workspace "$TARGET_WS"
         ;;
     send)
         send_window
@@ -224,7 +225,7 @@ case "$ACTION" in
         move_with_insert 1
         ;;
     *)
-        hyprctl dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
-        hyprctl dispatch workspace "$TARGET_WS"
+        hypr_dispatch moveworkspacetomonitor "$TARGET_WS" "$FOCUSED_MON" >/dev/null 2>&1
+        hypr_dispatch workspace "$TARGET_WS"
         ;;
 esac

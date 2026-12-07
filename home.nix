@@ -206,12 +206,15 @@
 
 
 
-  xdg.configFile."hypr/hyprland.conf" = {
+  # Hyprland >= 0.57 só lê hyprland.lua (o formato hyprland.conf foi removido).
+  # Monitores (monitors.lua/.conf) e cores (scheme/current.lua/.conf) são
+  # carregados pelo próprio hyprland.lua.
+  xdg.configFile."hypr/hyprland.lua" = {
     force = true;
     text = builtins.replaceStrings
-      [ "@WILLOS_MONITORS@" "@WILLOS_XKB_LAYOUT@" ]
-      [ "source = ~/.config/hypr/monitors.conf" localSettings.xkbLayout ]
-      (builtins.readFile ./dotfiles/hypr/hyprland.conf);
+      [ "@WILLOS_XKB_LAYOUT@" ]
+      [ localSettings.xkbLayout ]
+      (builtins.readFile ./dotfiles/hypr/hyprland.lua);
   };
   xdg.configFile."hypr/hyprlock.conf" = {
     force = true;
@@ -226,10 +229,11 @@
     listener {
       timeout = 60
       condition_cmd = caelestia shell lock isLocked 2>/dev/null | grep -qx true
-      on-timeout = hyprctl dispatch dpms off
-      on-resume = hyprctl dispatch dpms on
+      on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })'
+      on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })'
     }
   '';
+  xdg.configFile."hypr/scripts/hypr-lua.sh" = { source = ./dotfiles/hypr/scripts/hypr-lua.sh; force = true; executable = true; };
   xdg.configFile."hypr/scripts/lock-with-dpms.sh" = { source = ./dotfiles/hypr/scripts/lock-with-dpms.sh; force = true; executable = true; };
   xdg.configFile."hypr/scripts/caelestia-lock-audio.sh" = { source = ./dotfiles/hypr/scripts/caelestia-lock-audio.sh; force = true; executable = true; };
   xdg.configFile."hypr/scripts/auto-virtual-display.sh" = { source = ./dotfiles/hypr/scripts/auto-virtual-display.sh; force = true; executable = true; };

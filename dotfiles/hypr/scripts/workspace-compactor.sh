@@ -5,6 +5,7 @@
 # workspace.sh: 1-10 no primeiro monitor, 11-20 no segundo, etc.
 
 export PATH="$PATH:/run/current-system/sw/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin"
+source "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/hypr-lua.sh"
 
 readonly WS_PER_MONITOR=10
 readonly EVENT_SOCKET="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
@@ -105,7 +106,7 @@ compact_after_close() {
         if (( source_workspace != target_workspace )); then
             # Vincula previamente o destino ao mesmo monitor. Isso tambem
             # preserva os blocos 1-10, 11-20, ... usados pelos atalhos META.
-            hyprctl dispatch moveworkspacetomonitor \
+            hypr_dispatch moveworkspacetomonitor \
                 "$target_workspace" "$monitor_name" >/dev/null 2>&1 || true
 
             mapfile -t addresses < <(
@@ -120,7 +121,7 @@ compact_after_close() {
                 normalize_address "$address" || continue
                 address="$REPLY"
 
-                if hyprctl dispatch movetoworkspacesilent \
+                if hypr_dispatch movetoworkspacesilent \
                     "$target_workspace,address:$address" >/dev/null 2>&1; then
                     WINDOW_WORKSPACES["$address"]="$target_workspace"
                 else

@@ -4,9 +4,6 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    # Pin do Hyprland para nixos-26.05 (0.55.4) enquanto o WillOS usa hyprland.conf (pré-Lua)
-    nixpkgs-hyprland.url = "github:NixOS/nixpkgs/nixos-26.05";
-
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";

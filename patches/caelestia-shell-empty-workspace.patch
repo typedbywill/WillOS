@@ -290,14 +290,14 @@ index 0000000..255d7bb
 +                    title: modelData.title
 +                    subtitle: `Workspace ${modelData.wsName} · ${modelData.cls}`
 +                    iconSource: Icons.getAppIcon(modelData.cls, "image-missing")
-+                    onClicked: Hypr.dispatch(`focuswindow address:${winRow.modelData.address}`)
++                    onClicked: Hypr.dispatch(`hl.dsp.focus({ window = "address:${winRow.modelData.address}" })`)
 +
 +                    SmallButton {
 +                        icon: "move_down"
 +                        opacity: winRow.hovered ? 1 : 0
 +                        onClicked: {
 +                            if (root.workspace)
-+                                Hypr.dispatch(`movetoworkspace ${root.workspace.id},address:${winRow.modelData.address}`);
++                                Hypr.dispatch(`hl.dsp.window.move({ workspace = "${root.workspace.id}", window = "address:${winRow.modelData.address}" })`);
 +                        }
 +                    }
 +                }

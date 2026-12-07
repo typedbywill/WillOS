@@ -11,6 +11,7 @@
 # ==============================================================================
 
 export PATH="$PATH:/run/current-system/sw/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin"
+source "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/hypr-lua.sh"
 
 PIDFILE="/run/user/$(id -u)/auto-virtual-display.pid"
 LOCK_FILE="/run/user/$(id -u)/auto-virtual-display.lock"
@@ -108,7 +109,7 @@ rescue_orphaned_windows() {
         for ws_id in $orphaned_ws_ids; do
             [ -z "$ws_id" ] && continue
             log "Movendo workspace órfão $ws_id para o monitor ativo $target_mon..."
-            hyprctl dispatch moveworkspacetomonitor "$ws_id" "$target_mon" >/dev/null 2>&1
+            hypr_dispatch moveworkspacetomonitor "$ws_id" "$target_mon" >/dev/null 2>&1
         done
     fi
 
@@ -124,7 +125,7 @@ rescue_orphaned_windows() {
         for addr in $orphaned_addresses; do
             [ -z "$addr" ] && continue
             log "Movendo janela individual órfã $addr para o workspace ativo $target_ws ($target_mon)..."
-            hyprctl dispatch movetoworkspacesilent "$target_ws,address:$addr" >/dev/null 2>&1
+            hypr_dispatch movetoworkspacesilent "$target_ws,address:$addr" >/dev/null 2>&1
         done
     fi
 }
@@ -140,7 +141,7 @@ sync_monitors() {
         log "Nenhum monitor ativo detectado no Hyprland. Criando monitor virtual HEADLESS 1080p..."
         hyprctl output create headless
         sleep 0.3
-        hyprctl keyword monitor "HEADLESS-1,1920x1080@60,0x0,1"
+        hypr_set_monitor "HEADLESS-1,1920x1080@60,0x0,1"
         restart_sunshine
         return
     fi
@@ -170,7 +171,7 @@ sync_monitors() {
             log "Monitor físico desconectado. Criando monitor virtual HEADLESS (1920x1080@60)..."
             hyprctl output create headless
             sleep 0.3
-            hyprctl keyword monitor "HEADLESS-1,1920x1080@60,0x0,1"
+            hypr_set_monitor "HEADLESS-1,1920x1080@60,0x0,1"
             rescue_orphaned_windows
             restart_sunshine
         fi
@@ -186,7 +187,7 @@ sync_monitors() {
                 hmon_workspaces=$(hyprctl -j workspaces 2>/dev/null | jq -r --arg hm "$hmon" '.[] | select(.monitor == $hm and .windows > 0) | .id')
                 for hw in $hmon_workspaces; do
                     [ -z "$hw" ] && continue
-                    hyprctl dispatch moveworkspacetomonitor "$hw" "$target_phys" >/dev/null 2>&1
+                    hypr_dispatch moveworkspacetomonitor "$hw" "$target_phys" >/dev/null 2>&1
                 done
                 log "Monitor físico conectado ($physical_names). Removendo monitor virtual $hmon..."
                 hyprctl output remove "$hmon"
