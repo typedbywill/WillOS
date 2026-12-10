@@ -39,6 +39,7 @@
     }
   },
   "general": {
+    "logo": "caelestia",
     "idle": {
       "lockBeforeSleep": false,
       "timeouts": []
