@@ -7,11 +7,13 @@ STATE_DIR="$STATE_HOME/willos"
 STATE_FILE="$STATE_DIR/app-update-checker.json"
 REPORT_ONLY=false
 NON_INTERACTIVE=false
+BETTERKEEPASS_ONLY=false
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --report-only) REPORT_ONLY=true ;;
         --non-interactive) NON_INTERACTIVE=true ;;
+        --betterkeepass-only) BETTERKEEPASS_ONLY=true ;;
         --apply) ;;
     esac
     shift
@@ -21,6 +23,93 @@ if [ "$REPORT_ONLY" = false ] && [ "$NON_INTERACTIVE" = false ] \
     && [ "${WILLOS_APP_UPDATES_APPROVED:-false}" != true ] \
     && { [ ! -t 0 ] || [ ! -t 1 ]; }; then
     NON_INTERACTIVE=true
+fi
+
+version_gt() {
+    local left="$1" right="$2"
+    local IFS=.
+    local -a lparts rparts
+    read -r -a lparts <<< "$left"
+    read -r -a rparts <<< "$right"
+    local i l r count=${#lparts[@]}
+    [ "${#rparts[@]}" -gt "$count" ] && count=${#rparts[@]}
+    for ((i=0; i<count; i++)); do
+        l=${lparts[i]:-0}; r=${rparts[i]:-0}
+        l=$((10#$l)); r=$((10#$r))
+        (( l > r )) && return 0
+        (( l < r )) && return 1
+    done
+    return 1
+}
+
+check_betterkeepass() (
+    local upstream="typedbywill/BetterKeePass"
+    local recipe="$REPO_DIR/pkgs/betterkeepass.nix"
+    local pin="$REPO_DIR/.betterkeepass-release.json"
+    local release_json release latest_version current_version tmp
+
+    if ! command -v curl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+        echo "ℹ️  Consulta do BetterKeePass ignorada: curl ou jq indisponível."
+        return 0
+    fi
+
+    if ! release_json="$(curl --fail --silent --show-error --location --max-time 8 \
+        -H 'Accept: application/vnd.github+json' \
+        "https://api.github.com/repos/$upstream/releases/latest" 2>/dev/null)"; then
+        echo "ℹ️  Não foi possível consultar a release do BetterKeePass."
+        return 0
+    fi
+
+    if ! release="$(jq -ce --arg upstream "$upstream" '
+        def asset_digest($tag; $name):
+            [.assets[]? | select(.name == $name)] |
+            select(length == 1) | .[0] |
+            select(.browser_download_url == ("https://github.com/" + $upstream + "/releases/download/" + $tag + "/" + $name)) |
+            select(.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")) |
+            .digest | ltrimstr("sha256:");
+
+        select(.draft == false and .prerelease == false) |
+        (.tag_name | select(type == "string" and test("^v[0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9}$"))) as $tag |
+        ($tag | ltrimstr("v")) as $version |
+        {
+            version: $version,
+            desktopSha256: asset_digest($tag; "BetterKeePass_\($version)_amd64.deb"),
+            cliSha256: asset_digest($tag; "bkp-cli-\($version)-x86_64-unknown-linux-gnu.tar.gz")
+        }
+    ' <<< "$release_json" 2>/dev/null)"; then
+        echo "ℹ️  A release do BetterKeePass não tem os dois pacotes Linux amd64 com SHA-256 válido."
+        return 0
+    fi
+
+    # Mantém a leitura e a troca do pin sob o mesmo lock para rebuilds concorrentes.
+    if [ "$REPORT_ONLY" = false ]; then
+        flock -x 9 || return 1
+    fi
+    current_version="$(sed -n 's/^[[:space:]]*version = release.version or "\([0-9.]*\)";$/\1/p' "$recipe")"
+    if [ -f "$pin" ]; then
+        current_version="$(jq -er '.version' "$pin")" || return 1
+    fi
+    [[ "$current_version" =~ ^[0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9}$ ]] || return 1
+    latest_version="$(jq -r '.version' <<< "$release")"
+    if ! version_gt "$latest_version" "$current_version"; then
+        [ "$REPORT_ONLY" = false ] || echo "✓ BetterKeePass está atualizado ($current_version)."
+        return 0
+    fi
+
+    echo "⬆️  Atualização disponível: BetterKeePass $current_version → $latest_version"
+    if [ "$REPORT_ONLY" = true ]; then
+        return 0
+    fi
+
+    tmp="$(mktemp "$REPO_DIR/.betterkeepass-release.XXXXXX")" || return 1
+    trap 'rm -f -- "$tmp"' EXIT
+    printf '%s\n' "$release" > "$tmp" && mv -f -- "$tmp" "$pin" || return 1
+    echo "   BetterKeePass $latest_version selecionado para o rebuild."
+) 9< "$REPO_DIR"
+
+check_betterkeepass || echo "ℹ️  Não foi possível atualizar os metadados locais do BetterKeePass."
+if [ "$BETTERKEEPASS_ONLY" = true ]; then
+    exit 0
 fi
 
 APP_ID="wacli"
@@ -65,23 +154,6 @@ if [ "$asset_name" != "wacli_${latest_version}_linux_amd64.tar.gz" ] \
     exit 0
 fi
 expected_sha256="${asset_digest#sha256:}"
-
-version_gt() {
-    local left="$1" right="$2"
-    local IFS=.
-    local -a lparts rparts
-    read -r -a lparts <<< "$left"
-    read -r -a rparts <<< "$right"
-    local i l r count=${#lparts[@]}
-    [ "${#rparts[@]}" -gt "$count" ] && count=${#rparts[@]}
-    for ((i=0; i<count; i++)); do
-        l=${lparts[i]:-0}; r=${rparts[i]:-0}
-        l=$((10#$l)); r=$((10#$r))
-        (( l > r )) && return 0
-        (( l < r )) && return 1
-    done
-    return 1
-}
 
 state_get() {
     python3 -I - "$STATE_FILE" "$APP_ID" "$latest_version" <<'PY'

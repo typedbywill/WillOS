@@ -170,22 +170,21 @@ O primeiro comando deve listar as regras do `.gitignore`; o segundo deve falhar,
 ### ⚙️ Opções Úteis do Comando:
 - `rebuild --info`: Apenas exibe o painel de auditoria de hardware e discos sem aplicar nada.
 - `rebuild -u` / `--upgrade`: Atualiza todos os inputs do Flake (`nix flake update`) antes do rebuild.
-- `rebuild -y` / `--yes`: Pula a confirmação interativa para automações; não aprova atualizações de apps automaticamente.
+- `rebuild -y` / `--yes`: Pula a confirmação interativa para automações.
 - `rebuild --no-app-update-check`: Desativa a consulta de versões upstream de apps dedicados.
 - `rebuild --fast`: Pula a sincronização remota do Git (modo offline/rápido).
 
-Antes do rebuild, o script consulta apps registrados com uma fonte upstream
-conhecida. Nesta fase inicial, somente wacli é consultado. Ao escolher Atualizar em um terminal interativo, o checker valida o SHA-256
-do asset Linux amd64 com o digest da API de Releases do GitHub, atualiza a
-versão e o hash fixados em `pkgs/wacli.nix` e o rebuild instala a nova versão. A
-maioria dos outros programas vem do `nixpkgs` fixado e não pode ser atualizada
-individualmente sem mexer no conjunto de versões do sistema. As escolhas são
-Atualizar, Pular por enquanto, Não perguntar para essa versão e Ignorar sempre
-esse App. A atualização só ocorre depois de confirmar o rebuild. Preferências
-ficam em `~/.local/state/willos/app-update-checker.json`, fora do repositório.
-`--yes`, ausência de TTY e `--info` nunca aplicam atualizações; em modo não
-interativo, as versões novas são apenas reportadas. `--upgrade` continua
-atualizando os inputs do Flake como um todo.
+O BetterKeePass acompanha a release estável mais recente do GitHub no rebuild
+e no timer de sincronização. O checker fixa localmente a versão e os hashes
+SHA-256 do desktop e da CLI para Linux amd64. O Nix verifica os dois arquivos
+ao montar o pacote. `rebuild --info` apenas consulta e exibe o resultado.
+
+O wacli oferece quatro escolhas no terminal após a confirmação do rebuild.
+Pode-se atualizar, pular, dispensar essa versão ou ignorar o app. Ao atualizar,
+o checker valida o asset Linux amd64 e atualiza o pin em `pkgs/wacli.nix`.
+As preferências ficam em `~/.local/state/willos/app-update-checker.json`.
+Em modo não interativo, as revisões novas do wacli são apenas reportadas.
+`--upgrade` continua atualizando os inputs do Flake como um todo.
 - `rebuild --boot`: Adiciona a nova geração ao bootloader sem ativar imediatamente.
 - `rebuild --test`: Testa a configuração temporariamente sem alterar o bootloader.
 
@@ -206,7 +205,8 @@ willos.autoSync = {
 Depois, execute `rebuild` uma vez para instalar o timer. A cada rodada ele:
 
 - consulta o remoto sem alterar a URL de push;
-- não faz nada quando não há commit novo;
+- consulta a release estável do BetterKeePass e aplica uma nova geração quando
+  muda a revisão do WillOS ou a release do BetterKeePass;
 - adia a sincronização se houver arquivos locais modificados ou não rastreados;
 - aceita somente atualização por fast-forward e recusa históricos divergentes;
 - repete um rebuild que tenha falhado na próxima rodada.

@@ -12,6 +12,7 @@ hardware-configuration.nix
 local-config.nix
 willos-center.json
 willos-center.json.bak
+.betterkeepass-release.*
 
 # Bytecode gerado ao testar scripts Python localmente
 __pycache__/

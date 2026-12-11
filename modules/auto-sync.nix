@@ -5,7 +5,7 @@ let
   local = config.willos.local;
   autoSync = pkgs.writeShellApplication {
     name = "willos-auto-sync";
-    runtimeInputs = with pkgs; [ coreutils git gnugrep util-linux ];
+    runtimeInputs = with pkgs; [ bash coreutils curl git gnugrep gnused jq util-linux ];
     text = builtins.readFile ../scripts/auto-sync.sh;
   };
 in

@@ -1,4 +1,4 @@
-{ config, lib, pkgs, willosCenterSettings ? {}, ... }:
+{ config, lib, pkgs, willosCenterSettings ? {}, betterKeePassRelease ? {}, ... }:
 
 # Apps da base pública ("Global"), listados em apps.json na raiz do repositório.
 #
@@ -15,7 +15,7 @@ let
 
   # Pacotes próprios do WillOS (pkgs/). Têm prioridade sobre o nixpkgs.
   custom = {
-    betterkeepass = pkgs.callPackage ../pkgs/betterkeepass.nix {};
+    betterkeepass = pkgs.callPackage ../pkgs/betterkeepass.nix { release = betterKeePassRelease; };
     chatgpt = pkgs.callPackage ../pkgs/chatgpt.nix {};
     grok-bot = pkgs.callPackage ../pkgs/grok-bot.nix {};
     lmstudio = pkgs.callPackage ../pkgs/lmstudio.nix {};

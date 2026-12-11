@@ -900,7 +900,7 @@ def cmd_apply(args):
     changes = changes + gchanges
     out({"type": "phase", "phase": "start", "title": f"{len(changes)} mudança(s) a aplicar"})
 
-    cmd = ["bash", str(repo / "scripts/rebuild.sh"), "--gui", "--yes", "--no-app-update-check"]
+    cmd = ["bash", str(repo / "scripts/rebuild.sh"), "--gui", "--yes"]
     if args.mode in ("boot", "test"):
         cmd.append(f"--{args.mode}")
     if args.no_push:

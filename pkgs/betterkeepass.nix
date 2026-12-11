@@ -13,20 +13,21 @@
 , dbus
 , openssl
 , libayatana-appindicator
+, release ? {}
 }:
 
 let
   pname = "betterkeepass";
-  version = "0.1.0";
+  version = release.version or "0.1.0";
 
   debSrc = fetchurl {
     url = "https://github.com/typedbywill/BetterKeePass/releases/download/v${version}/BetterKeePass_${version}_amd64.deb";
-    hash = "sha256-hCaY9QGsiV0Jpwq0FMQR5mlJMcJSMx78VdWjJjHs7Xw=";
+    sha256 = release.desktopSha256 or "842698f501ac895d09a70ab414c411e6694931c252331efc55d5a32631eced7c";
   };
 
   cliSrc = fetchurl {
     url = "https://github.com/typedbywill/BetterKeePass/releases/download/v${version}/bkp-cli-${version}-x86_64-unknown-linux-gnu.tar.gz";
-    hash = "sha256-bFsBFF4JnDwyBwcPHMBSjgiUBYPvBce0APROPe9qNwY=";
+    sha256 = release.cliSha256 or "6c5b01145e099c3c3207070f1cc0528e08940583ef05c7b400f44e3def6a3706";
   };
 in
 stdenv.mkDerivation {

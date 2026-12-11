@@ -21,12 +21,16 @@ log() {
     echo "willos-auto-sync: $*"
 }
 
-user_git() {
+as_repo_user() {
     if [ "$(id -un)" = "$REPO_USER" ]; then
-        env HOME="$REPO_HOME" git -C "$REPO_DIR" "$@"
+        env HOME="$REPO_HOME" "$@"
     else
-        runuser -u "$REPO_USER" -- env HOME="$REPO_HOME" git -C "$REPO_DIR" "$@"
+        runuser -u "$REPO_USER" -- env HOME="$REPO_HOME" "$@"
     fi
+}
+
+user_git() {
+    as_repo_user git -C "$REPO_DIR" "$@"
 }
 
 assert_private_local_files() {
@@ -112,16 +116,29 @@ fi
 current_revision=$(user_git rev-parse HEAD)
 assert_private_local_files
 
+release_pin="$REPO_DIR/.betterkeepass-release.json"
+if [ -x "$REPO_DIR/scripts/check-app-updates.sh" ]; then
+    as_repo_user env WILLOS_REPO="$REPO_DIR" \
+        bash "$REPO_DIR/scripts/check-app-updates.sh" --betterkeepass-only || \
+        log "falha ao consultar release do BetterKeePass"
+fi
+
+build_revision="$current_revision"
+if [ -f "$release_pin" ]; then
+    release_hash=$(sha256sum < "$release_pin")
+    build_revision="$current_revision:${release_hash%% *}"
+fi
+
 # Na primeira execucao, o checkout atual foi necessariamente aplicado pelo
-# rebuild que instalou este timer. Apenas registra esse ponto de partida.
-if [ ! -f "$APPLIED_REVISION_FILE" ] && [ "$updated" = false ]; then
-    printf '%s\n' "$current_revision" > "$APPLIED_REVISION_FILE"
+# rebuild que instalou este timer. Uma release local pode exigir outro rebuild.
+if [ ! -f "$APPLIED_REVISION_FILE" ] && [ "$updated" = false ] && [ "$build_revision" = "$current_revision" ]; then
+    printf '%s\n' "$build_revision" > "$APPLIED_REVISION_FILE"
     log "estado inicial registrado"
     exit 0
 fi
 
 if [ -f "$APPLIED_REVISION_FILE" ] && \
-   [ "$(cat "$APPLIED_REVISION_FILE")" = "$current_revision" ]; then
+   [ "$(cat "$APPLIED_REVISION_FILE")" = "$build_revision" ]; then
     exit 0
 fi
 
@@ -129,5 +146,5 @@ log "executando nixos-rebuild $ACTION para ${current_revision:0:12}"
 FLAKE_DIR="$REPO_DIR" "$NIXOS_REBUILD" "$ACTION" \
     --impure --flake "$REPO_DIR#willos"
 
-printf '%s\n' "$current_revision" > "$APPLIED_REVISION_FILE"
+printf '%s\n' "$build_revision" > "$APPLIED_REVISION_FILE"
 log "revisao ${current_revision:0:12} aplicada com sucesso"

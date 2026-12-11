@@ -59,8 +59,12 @@
       let path = resolveLocalFile "willos-center.json";
       in if path != null then builtins.fromJSON (builtins.readFile path) else {};
 
+    betterKeePassRelease =
+      let path = resolveLocalFile ".betterkeepass-release.json";
+      in if path != null then builtins.fromJSON (builtins.readFile path) else {};
+
     mkWillOS = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit inputs willosCenterSettings; };
+      specialArgs = { inherit inputs willosCenterSettings betterKeePassRelease; };
       modules = [
         ./configuration.nix
         (resolveLocalModule "hardware-configuration.nix")
