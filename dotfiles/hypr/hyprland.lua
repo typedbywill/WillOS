@@ -425,7 +425,6 @@ rule({ class = [[^(Betterkeepass-desktop|betterkeepass-desktop|BetterKeePass)$]]
 
 -- Gerenciador de arquivos, portais e utilitários
 rule({ class = [[^(com\.gabm\.satty)$]] }, { float = true, center = true })
-rule({ class = [[^(io\.winspace\.Development)$]] }, { opacity = "0.94 0.88" })
 rule({ class = [[^(org\.kde\.kdialog)$]] }, { float = true })
 rule({ class = [[^(xdg-desktop-portal-kde|org\.freedesktop\.impl\.portal\.desktop\.kde|xdg-desktop-portal-gtk)$]] },
     { float = true, size = "1100 750", center = true })
