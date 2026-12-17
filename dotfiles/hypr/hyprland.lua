@@ -177,6 +177,12 @@ hl.config({
         inactive_timeout = 0,
     },
 
+    -- Gestos de tela sensível ao toque: deslizar a partir da borda troca de
+    -- workspace (nativo do Hyprland, sem plugin).
+    gestures = {
+        workspace_swipe_touch = true,
+    },
+
     binds = {
         pass_mouse_when_bound = false,
         scroll_event_delay = 0,
