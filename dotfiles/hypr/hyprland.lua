@@ -163,6 +163,11 @@ hl.config({
         touchpad = {
             natural_scroll = true,
         },
+        -- Monitor da tela sensível ao toque: definido em local-config.nix
+        -- (willos.local.touchscreenOutput), nunca fixo aqui.
+        touchdevice = {
+            output = "@WILLOS_TOUCH_OUTPUT@",
+        },
     },
 
     -- Desabilitar cursores de hardware resolve piscadas e desaparecimento na GPU Nvidia.

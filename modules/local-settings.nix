@@ -73,6 +73,13 @@
       default = "monitor = ,preferred,auto,1";
       description = "Configuração local de monitores e workspaces do Hyprland";
     };
+
+    touchscreenOutput = lib.mkOption {
+      type = lib.types.str;
+      default = "Auto";
+      example = "HDMI-A-1";
+      description = "Monitor ao qual a tela sensível ao toque é associada (nome do output, ex: HDMI-A-1). \"Auto\" mantém o padrão do Hyprland.";
+    };
   };
 
   config.assertions = [

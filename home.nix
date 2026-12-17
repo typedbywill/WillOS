@@ -212,8 +212,8 @@
   xdg.configFile."hypr/hyprland.lua" = {
     force = true;
     text = builtins.replaceStrings
-      [ "@WILLOS_XKB_LAYOUT@" ]
-      [ localSettings.xkbLayout ]
+      [ "@WILLOS_XKB_LAYOUT@" "@WILLOS_TOUCH_OUTPUT@" ]
+      [ localSettings.xkbLayout localSettings.touchscreenOutput ]
       (builtins.readFile ./dotfiles/hypr/hyprland.lua);
   };
   xdg.configFile."hypr/hyprlock.conf" = {
