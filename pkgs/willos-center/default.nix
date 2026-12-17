@@ -1,7 +1,8 @@
-{ lib, stdenvNoCC, makeWrapper, coreutils, quickshell, willosctl }:
+{ lib, stdenvNoCC, makeWrapper, coreutils, python3, quickshell, willosctl }:
 
 # WillOS Center: a interface QML (dotfiles/willos-center), o lançador e o
-# askpass gráfico usado pelo `rebuild --gui`.
+# askpass gráfico usado pelo `rebuild --gui`. Também traz o teclado virtual
+# (keyboard.qml + keyboard/), lançado por `willos-keyboard`.
 stdenvNoCC.mkDerivation {
   pname = "willos-center";
   version = "1.0";
@@ -38,14 +39,41 @@ stdenvNoCC.mkDerivation {
     EOF
     chmod +x $out/bin/willos-center
 
+    # Teclado virtual: `willos-keyboard [toggle|open|close]`. Se ainda não estiver
+    # rodando, inicia o teclado em segundo plano e repete o comando.
+    # WILLOS_KEYBOARD_CONFIG permite rodar a QML direto do checkout (desenvolvimento).
+    cat > $out/bin/willos-keyboard <<EOF
+    #!${stdenvNoCC.shell}
+    cfg="\''${WILLOS_KEYBOARD_CONFIG:-$cfg}"
+    cmd="\''${1:-toggle}"
+    case "\$cmd" in
+        show) cmd=open ;;
+        hide) cmd=close ;;
+        toggle|open|close) ;;
+        *) echo "uso: willos-keyboard [toggle|open|close]" >&2; exit 2 ;;
+    esac
+    mkdir -p "\''${XDG_STATE_HOME:-\$HOME/.local/state}/willos"
+    call() { qs -p "\$cfg/keyboard.qml" ipc call keyboard "\$cmd" >/dev/null 2>&1; }
+    call && exit 0
+    [ "\$cmd" = close ] && exit 0
+    qs -d -n -p "\$cfg/keyboard.qml" >/dev/null 2>&1
+    for _ in \$(seq 1 40); do
+        sleep 0.15
+        call && exit 0
+    done
+    echo "willos-keyboard: não consegui iniciar o teclado" >&2
+    exit 1
+    EOF
+    chmod +x $out/bin/willos-keyboard
+
     substitute ${./askpass.sh} $out/bin/willos-askpass \
       --replace-fail "@CONFIG@" "$cfg"
     sed -i '1i #!${stdenvNoCC.shell}' $out/bin/willos-askpass
     chmod +x $out/bin/willos-askpass
 
-    for bin in willos-center willos-askpass; do
+    for bin in willos-center willos-askpass willos-keyboard; do
       wrapProgram $out/bin/$bin \
-        --prefix PATH : ${lib.makeBinPath [ quickshell willosctl coreutils ]}
+        --prefix PATH : ${lib.makeBinPath [ quickshell willosctl coreutils python3 ]}
     done
 
     cat > $out/share/applications/willos-center.desktop <<EOF

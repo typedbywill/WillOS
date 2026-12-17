@@ -90,6 +90,10 @@ in
     };
   };
 
+  # /dev/uinput acessível ao grupo `uinput`: o teclado virtual do WillOS (e o
+  # Sunshine) injetam teclas por ele.
+  hardware.uinput.enable = true;
+
   users.users.${local.username} = {
     isNormalUser = true;
     description = local.fullName;

@@ -175,12 +175,9 @@ hl.config({
         no_hardware_cursors = true,
         enable_hyprcursor = true,
         inactive_timeout = 0,
-    },
-
-    -- Gestos de tela sensível ao toque: deslizar a partir da borda troca de
-    -- workspace (nativo do Hyprland, sem plugin).
-    gestures = {
-        workspace_swipe_touch = true,
+        -- Com mouse o cursor não some ao tocar na tela; o pointer-presence.py
+        -- liga isto de volta quando não há nenhum mouse/touchpad conectado.
+        hide_on_touch = false,
     },
 
     binds = {
@@ -255,6 +252,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm app -s b -- ~/.config/hypr/scripts/auto-virtual-display.sh")
     -- Compacta workspaces numéricos quando o fechamento da última janela cria um vazio
     hl.exec_cmd("uwsm app -s b -- ~/.config/hypr/scripts/workspace-compactor.sh")
+    -- Gestos de touchscreen (borda ou 3 dedos trocam de workspace); fica inativo sem touch
+    hl.exec_cmd("uwsm app -s b -- ~/.config/hypr/scripts/touch-gestures.py")
+    -- Cursor sempre visível com mouse conectado; some ao tocar só se não houver mouse
+    hl.exec_cmd("uwsm app -s b -- ~/.config/hypr/scripts/pointer-presence.py")
     -- Histórico de área de transferência (cliphist)
     hl.exec_cmd("uwsm app -s b -- wl-paste --watch cliphist store")
     hl.exec_cmd("uwsm app -s b -- wl-paste --type image --watch cliphist store")
@@ -285,6 +286,7 @@ hl.bind(key(mainMod, "L"), exec(scripts .. "lock-with-dpms.sh"))
 -- hl.bind(key(mainMod, "M"), exec(scripts .. [[toggle-special.sh music 'Spotify|spotify' 'spotify']]))
 hl.bind(key(mainMod, "W"), exec(scripts .. [[toggle-special.sh communication 'com\.rtosta\.zapzap|zapzap' 'zapzap']]))
 hl.bind(key(mainMod, "K"), exec(scripts .. [[toggle-special.sh passwords 'betterkeepass-desktop|BetterKeePass' 'betterkeepass-desktop']]))
+hl.bind(key(mainMod, "SHIFT", "K"), exec("willos-keyboard toggle"))  -- teclado virtual
 hl.bind(key(mainMod, "Q"), hl.dsp.window.close())
 hl.bind(key(mainMod, "F"), hl.dsp.window.fullscreen({ mode = "maximized" }))
 hl.bind(key(mainMod, "ALT", "F"), hl.dsp.window.fullscreen({ mode = "fullscreen" }))
