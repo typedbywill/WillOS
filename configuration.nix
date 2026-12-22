@@ -305,7 +305,11 @@ in
     nerd-fonts.caskaydia-cove
     bibata-cursors
     sddm-astronaut
-    (inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
+    # O fork executa scripts Python (processos, estatísticas de uso, limites, calendário) e o
+    # `file` (prateleira), mas não os declara no pacote; sem isto essas partes falham.
+    ((inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.override {
+      extraRuntimeDeps = with pkgs; [ python3 file ];
+    }).overrideAttrs (old: {
       patches = (old.patches or []) ++ [
         ./patches/caelestia-shell-lockscreen-media.patch
         ./patches/caelestia-shell-lock-mute.patch
