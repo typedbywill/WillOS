@@ -1,7 +1,9 @@
+diff --git a/modules/lock/Lock.qml b/modules/lock/Lock.qml
+index d1550876..82f507cd 100644
 --- a/modules/lock/Lock.qml
 +++ b/modules/lock/Lock.qml
-@@ -20,6 +20,24 @@
-         }
+@@ -65,6 +65,24 @@ Scope {
+         target: ShellState
      }
  
 +    Connections {

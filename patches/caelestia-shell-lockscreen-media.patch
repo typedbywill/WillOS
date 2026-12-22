@@ -1,9 +1,12 @@
+diff --git a/modules/lock/Media.qml b/modules/lock/Media.qml
+index 7b119447..4a428594 100644
 --- a/modules/lock/Media.qml
 +++ b/modules/lock/Media.qml
-@@ -74,39 +74,5 @@
+@@ -82,40 +82,5 @@ ClipRect {
+             font: Tokens.font.body.small
              elide: Text.ElideRight
          }
- 
+-
 -        ButtonRow {
 -            Layout.alignment: Qt.AlignHCenter
 -            Layout.topMargin: Tokens.spacing.medium
@@ -15,17 +18,17 @@
 -                icon: "skip_previous"
 -                isRound: true
 -                shapeMorph: true
--                disabled: !Players.active?.canGoPrevious
--                onClicked: Players.active?.previous()
+-                disabled: !root.source.canGoPrevious
+-                onClicked: root.source.previous()
 -            }
 -
 -            IconButton {
--                icon: Players.active?.isPlaying ? "pause" : "play_arrow"
+-                icon: root.source.isPlaying ? "pause" : "play_arrow"
 -                isRound: true
 -                shapeMorph: true
--                checked: Players.active?.isPlaying ?? false
--                disabled: !Players.active?.canTogglePlaying
--                onClicked: Players.active?.togglePlaying()
+-                checked: root.source.isPlaying
+-                disabled: !root.source.canTogglePlaying
+-                onClicked: root.source.togglePlaying()
 -                implicitWidth: implicitHeight + Tokens.padding.largeIncreased * 2
 -            }
 -
@@ -34,8 +37,8 @@
 -                icon: "skip_next"
 -                isRound: true
 -                shapeMorph: true
--                disabled: !Players.active?.canGoNext
--                onClicked: Players.active?.next()
+-                disabled: !root.source.canGoNext
+-                onClicked: root.source.next()
 -            }
 -        }
      }

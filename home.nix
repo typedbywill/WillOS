@@ -228,7 +228,7 @@
   xdg.configFile."hypr/hypridle.conf".text = ''
     listener {
       timeout = 60
-      condition_cmd = caelestia shell lock isLocked 2>/dev/null | grep -qx true
+      condition_cmd = caelestia shell ipc lock isLocked 2>/dev/null | grep -qx true
       on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })'
       on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })'
     }

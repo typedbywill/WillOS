@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Compacta os workspaces numericos de um monitor quando o fechamento de uma
-# janela deixa seu workspace vazio. Os blocos seguem a mesma convencao de
+# Compacta os workspaces numericos de um monitor quando uma janela fecha ou
+# aguarda fechamento e deixa seu workspace vazio. Os blocos seguem a convencao de
 # workspace.sh: 1-10 no primeiro monitor, 11-20 no segundo, etc.
 
 export PATH="$PATH:/run/current-system/sw/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin"
@@ -10,6 +10,7 @@ source "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/hypr-lua.sh"
 readonly WS_PER_MONITOR=10
 readonly EVENT_SOCKET="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 readonly LOCK_FILE="$XDG_RUNTIME_DIR/hypr-workspace-compactor.lock"
+readonly PENDING_CLOSE_WORKSPACE="special:willos-pending-close"
 
 declare -A WINDOW_WORKSPACES=()
 
@@ -28,9 +29,12 @@ remember_window() {
     local address="$1"
     local workspace_id="$2"
 
-    [[ "$workspace_id" =~ ^-?[0-9]+$ ]] || return 0
     normalize_address "$address" || return 0
-    WINDOW_WORKSPACES["$REPLY"]="$workspace_id"
+    if [[ "$workspace_id" =~ ^[0-9]+$ ]]; then
+        WINDOW_WORKSPACES["$REPLY"]="$workspace_id"
+    else
+        unset 'WINDOW_WORKSPACES[$REPLY]'
+    fi
 }
 
 seed_window_map() {
@@ -73,8 +77,7 @@ compact_after_close() {
     clients_json=$(hyprctl -j clients 2>/dev/null) || return 0
     [[ -n "$clients_json" ]] || return 0
 
-    # O evento closewindow tambem ocorre ao fechar uma entre varias janelas.
-    # So compacta se o workspace da janela fechada realmente ficou vazio.
+    # So compacta se a janela era a ultima no workspace de origem.
     if jq -e --argjson workspace "$closed_workspace" \
         'any(.[]; .mapped == true and .workspace.id == $workspace)' \
         >/dev/null <<< "$clients_json"; then
@@ -154,7 +157,14 @@ handle_event() {
             address="${payload%%,*}"
             remainder="${payload#*,}"
             workspace_id="${remainder%%,*}"
+            normalize_address "$address" || return 0
+            closed_workspace="${WINDOW_WORKSPACES[$REPLY]:-}"
             remember_window "$address" "$workspace_id"
+
+            # META+Q libera o workspace antes do fechamento definitivo.
+            if [[ "$workspace_id" == "$PENDING_CLOSE_WORKSPACE" && -n "$closed_workspace" ]]; then
+                compact_after_close "$closed_workspace"
+            fi
             ;;
 
         closewindow\>\>*)

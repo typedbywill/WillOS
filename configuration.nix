@@ -307,7 +307,6 @@ in
     sddm-astronaut
     (inputs.caelestia-shell.packages.${pkgs.stdenv.hostPlatform.system}.with-cli.overrideAttrs (old: {
       patches = (old.patches or []) ++ [
-        ./patches/caelestia-shell-mru.patch
         ./patches/caelestia-shell-lockscreen-media.patch
         ./patches/caelestia-shell-lock-mute.patch
         ./patches/caelestia-shell-willos-logo.patch

@@ -1345,14 +1345,17 @@ main() {
     # Mata só a instância do Caelestia (não o WillOS Center, que também é quickshell) e
     # relança pelo Hyprland, num scope próprio: se fosse filho deste script, morreria
     # junto quando o terminal (ou o WillOS Center) fechasse.
-    if command -v caelestia >/dev/null 2>&1 && pgrep -f 'caelestia-shell/shell.qml' >/dev/null 2>&1; then
-        caelestia shell -k >/dev/null 2>&1 || true
+    # O padrão casa com qualquer versão em execução: `caelestia shell stop` só enxerga a
+    # instância do mesmo caminho no store, que muda a cada atualização.
+    local shell_pattern='quickshell .*/share/caelestia-shell( |$)'
+    if command -v caelestia >/dev/null 2>&1 && pgrep -u "$(id -u)" -f "$shell_pattern" >/dev/null 2>&1; then
+        pkill -u "$(id -u)" -f "$shell_pattern" >/dev/null 2>&1 || true
         local _w=0
-        while pgrep -f 'caelestia-shell/shell.qml' >/dev/null 2>&1 && [ "$_w" -lt 20 ]; do
+        while pgrep -u "$(id -u)" -f "$shell_pattern" >/dev/null 2>&1 && [ "$_w" -lt 30 ]; do
             sleep 0.1; _w=$((_w + 1))
         done
-        hyprctl dispatch exec "uwsm app -s b -- caelestia shell -d" >/dev/null 2>&1 \
-            || systemd-run --user --scope --quiet caelestia shell -d >/dev/null 2>&1 || true
+        hyprctl dispatch 'hl.dsp.exec_cmd("uwsm app -s b -- caelestia shell start -d")' >/dev/null 2>&1 \
+            || systemd-run --user --scope --quiet caelestia shell start -d >/dev/null 2>&1 || true
     fi
 
     # Resumo final

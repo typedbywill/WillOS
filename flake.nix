@@ -15,14 +15,17 @@
     };
 
     caelestia-shell = {
-      url = "github:caelestia-dots/shell";
+      url = "github:cykler-caelestia/shell";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.quickshell.follows = "quickshell";
+      # O fork chama subcomandos da CLI nova; as duas precisam andar juntas.
+      inputs.caelestia-cli.follows = "caelestia-cli";
     };
     caelestia-cli = {
-      url = "github:caelestia-dots/cli";
+      url = "github:cykler-caelestia/cli";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.caelestia-shell.follows = "caelestia-shell";
+      inputs.caelestia-lib.follows = "caelestia-shell/caelestia-lib";
     };
     apple-fonts = {
       url = "github:Lyndeno/apple-fonts.nix";

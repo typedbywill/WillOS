@@ -244,10 +244,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("systemctl --user start hyprpolkitagent.service")
 
     -- Aplica wallpaper padrão se ainda não houver nenhum configurado
-    hl.exec_cmd([[[ -d "$HOME/.cache/caelestia/wallpapers" ] || ([ -f "$HOME/Pictures/Wallpapers/default.jpg" ] && uwsm app -s b -- caelestia wallpaper -f "$HOME/Pictures/Wallpapers/default.jpg")]])
+    hl.exec_cmd([[[ -d "$HOME/.cache/caelestia/wallpapers" ] || ([ -f "$HOME/Pictures/Wallpapers/default.jpg" ] && uwsm app -s b -- caelestia wallpaper set "$HOME/Pictures/Wallpapers/default.jpg")]])
 
     -- A barra, notificações e launcher do Caelestia começam com a sessão.
-    hl.exec_cmd("uwsm app -s b -- caelestia shell -d")
+    hl.exec_cmd("uwsm app -s b -- caelestia shell start -d")
     -- Gerenciamento automático de monitor virtual ao desconectar monitor físico
     hl.exec_cmd("uwsm app -s b -- ~/.config/hypr/scripts/auto-virtual-display.sh")
     -- Compacta workspaces numéricos quando o fechamento da última janela cria um vazio
@@ -287,7 +287,77 @@ hl.bind(key(mainMod, "L"), exec(scripts .. "lock-with-dpms.sh"))
 hl.bind(key(mainMod, "W"), exec(scripts .. [[toggle-special.sh communication 'com\.rtosta\.zapzap|zapzap' 'zapzap']]))
 hl.bind(key(mainMod, "K"), exec(scripts .. [[toggle-special.sh passwords 'betterkeepass-desktop|BetterKeePass' 'betterkeepass-desktop']]))
 hl.bind(key(mainMod, "SHIFT", "K"), exec("willos-keyboard toggle"))  -- teclado virtual
-hl.bind(key(mainMod, "Q"), hl.dsp.window.close())
+local pendingClose = {}
+local closeWorkspace = "special:willos-pending-close"
+
+local function restorePending(entry)
+    local window = entry.window
+    if not window.mapped or window.workspace.name ~= closeWorkspace then return false end
+
+    local result = hl.dispatch(hl.dsp.window.move({
+        window = entry.selector, workspace = entry.workspace, follow = false,
+    }))
+    if result.ok and entry.pinned then
+        hl.dispatch(hl.dsp.window.pin({ window = entry.selector, action = "set" }))
+    end
+    return result.ok
+end
+
+local function deferClose()
+    local window = hl.get_active_window()
+    if not window or window.workspace.name == closeWorkspace then return end
+
+    local entry = {
+        window = window,
+        selector = "address:" .. window.address,
+        workspace = window.workspace.special and window.workspace.name
+            or (window.workspace.id > 0 and tostring(window.workspace.id) or "name:" .. window.workspace.name),
+        pinned = window.pinned,
+    }
+    if entry.pinned then
+        hl.dispatch(hl.dsp.window.pin({ window = entry.selector, action = "unset" }))
+    end
+    local result = hl.dispatch(hl.dsp.window.move({
+        window = entry.selector, workspace = closeWorkspace, follow = false,
+    }))
+    if not result.ok then
+        if entry.pinned then
+            hl.dispatch(hl.dsp.window.pin({ window = entry.selector, action = "set" }))
+        end
+        return
+    end
+
+    pendingClose[#pendingClose + 1] = entry
+    hl.timer(function()
+        for index, pending in ipairs(pendingClose) do
+            if pending == entry then
+                table.remove(pendingClose, index)
+                -- Devolve ao workspace original para que eventuais diálogos fiquem acessíveis.
+                if restorePending(entry) then
+                    hl.dispatch(hl.dsp.window.close({ window = entry.selector }))
+                end
+                break
+            end
+        end
+    end, { timeout = 10000, type = "oneshot" })
+end
+
+local function undoClose()
+    while #pendingClose > 0 do
+        local entry = table.remove(pendingClose)
+        if restorePending(entry) then
+            hl.dispatch(hl.dsp.focus({ window = entry.selector }))
+            return
+        end
+    end
+end
+
+hl.bind(key(mainMod, "Q"), deferClose, { description = "Fechar janela após 10 segundos" })
+hl.bind(key(mainMod, "A"), undoClose, { description = "Desfazer fechamento de janela" })
+
+hl.on("config.unload", function()
+    for _, entry in ipairs(pendingClose) do restorePending(entry) end
+end)
 hl.bind(key(mainMod, "F"), hl.dsp.window.fullscreen({ mode = "maximized" }))
 hl.bind(key(mainMod, "ALT", "F"), hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 hl.bind(key(mainMod, "T"), hl.dsp.window.float({ action = "toggle" }))
@@ -319,33 +389,33 @@ hl.bind(key(mainMod, "SHIFT", "mouse_down"), hl.dsp.window.move({ workspace = "m
 hl.bind(key(mainMod, "SHIFT", "mouse_up"), hl.dsp.window.move({ workspace = "m-1" }))
 
 -- Painéis e Gavetas do Caelestia
-hl.bind(key(mainMod, "Space"), exec("caelestia shell drawers toggle launcher"))
-hl.bind(key(mainMod, "N"), exec("caelestia shell drawers toggle sidebar"))
-hl.bind(key(mainMod, "D"), exec("caelestia shell drawers toggle dashboard"))
-hl.bind(key(mainMod, "U"), exec("caelestia shell drawers toggle utilities"))
-hl.bind(key(mainMod, "V"), exec("caelestia clipboard"))
-hl.bind(key(mainMod, "SHIFT", "V"), exec("caelestia clipboard -d"))
-hl.bind(key(mainMod, "ALT", "Escape"), exec("caelestia shell drawers toggle session"))
-hl.bind(key(mainMod, "G"), exec("caelestia shell gameMode toggle"))
+hl.bind(key(mainMod, "Space"), exec("caelestia shell ipc drawers toggle launcher"))
+hl.bind(key(mainMod, "N"), exec("caelestia shell ipc drawers toggle sidebar"))
+hl.bind(key(mainMod, "D"), exec("caelestia shell ipc drawers toggle dashboard"))
+hl.bind(key(mainMod, "U"), exec("caelestia shell ipc drawers toggle utilities"))
+hl.bind(key(mainMod, "V"), exec("caelestia clipboard pick"))
+hl.bind(key(mainMod, "SHIFT", "V"), exec("caelestia clipboard delete"))
+hl.bind(key(mainMod, "ALT", "Escape"), exec("caelestia shell ipc drawers toggle session"))
+hl.bind(key(mainMod, "G"), exec("caelestia shell ipc gameMode toggle"))
 
 -- WillOS Center (rebuild, gerações, pacotes e configurações da máquina)
 hl.bind(key(mainMod, "I"), exec("willos-center"))
 
 -- Utilitários e Ferramentas Rápidas
-hl.bind(key(mainMod, "period"), exec("caelestia emoji -p"))
-hl.bind(key(mainMod, "SHIFT", "C"), exec("caelestia picker open"))
-hl.bind(key(mainMod, "SHIFT", "R"), exec("caelestia record -r -c"))
-hl.bind(key(mainMod, "ALT", "C"), exec("caelestia shell idleInhibitor toggle"))
-hl.bind(key(mainMod, "SHIFT", "D"), exec("caelestia shell notifs toggleDnd"))
-hl.bind(key(mainMod, "ALT", "W"), exec("caelestia wallpaper -r"))
+hl.bind(key(mainMod, "period"), exec("caelestia emoji pick"))
+hl.bind(key(mainMod, "SHIFT", "C"), exec("caelestia shell ipc picker open"))
+hl.bind(key(mainMod, "SHIFT", "R"), exec("caelestia record toggle -c region"))
+hl.bind(key(mainMod, "ALT", "C"), exec("caelestia shell ipc idleInhibitor cycle"))
+hl.bind(key(mainMod, "SHIFT", "D"), exec("caelestia shell ipc notifs toggleDnd"))
+hl.bind(key(mainMod, "ALT", "W"), exec("caelestia wallpaper random"))
 -- Painel de sugestões exibido em workspaces vazios (mostrar/ocultar)
-hl.bind(key(mainMod, "ALT", "H"), exec("caelestia shell emptyWorkspace toggle"))
+hl.bind(key(mainMod, "ALT", "H"), exec("caelestia shell ipc emptyWorkspace toggle"))
 hl.bind(key(mainMod, "ALT", "G"), exec(scripts .. "toggle-glass-shader.sh"))
 
 -- Capturas de Tela
 local regionShot = [[uwsm app -- sh -c 'grim -g "$(slurp)" - | satty --filename - --copy-command wl-copy']]
 hl.bind("Print", exec(regionShot))
-hl.bind(key("SHIFT", "Print"), exec("uwsm app -- caelestia screenshot"))
+hl.bind(key("SHIFT", "Print"), exec("uwsm app -- caelestia screenshot -c"))
 hl.bind(key(mainMod, "SHIFT", "S"), exec(regionShot))
 
 -- Workspace especial compartilhado para janelas escolhidas pelo usuário.
@@ -386,27 +456,27 @@ hl.bind("XF86AudioRaiseVolume", exec(volUp), { repeating = true, locked = true }
 hl.bind("XF86AudioLowerVolume", exec(volDown), { repeating = true, locked = true })
 hl.bind("XF86AudioMute", exec(muteSink), { locked = true })
 hl.bind("XF86AudioMicMute", exec(muteSource), { locked = true })
-hl.bind("XF86AudioPlay", exec("caelestia shell mpris playPause"), { locked = true })
-hl.bind("XF86AudioNext", exec("caelestia shell mpris next"), { locked = true })
-hl.bind("XF86AudioPrev", exec("caelestia shell mpris previous"), { locked = true })
-hl.bind("XF86AudioStop", exec("caelestia shell mpris stop"), { locked = true })
+hl.bind("XF86AudioPlay", exec("caelestia shell ipc mpris playPause"), { locked = true })
+hl.bind("XF86AudioNext", exec("caelestia shell ipc mpris next"), { locked = true })
+hl.bind("XF86AudioPrev", exec("caelestia shell ipc mpris previous"), { locked = true })
+hl.bind("XF86AudioStop", exec("caelestia shell ipc mpris stop"), { locked = true })
 
 -- Atalhos rápidos de Áudio (Volume, Mute, Play/Pause e Troca de Dispositivos)
 hl.bind(key(mainMod, "ALT", "mouse_up"), exec(volUp))
 hl.bind(key(mainMod, "ALT", "mouse_down"), exec(volDown))
 hl.bind(key(mainMod, "ALT", "up"), exec(volUp), { repeating = true })
 hl.bind(key(mainMod, "ALT", "down"), exec(volDown), { repeating = true })
-hl.bind(key(mainMod, "ALT", "right"), exec("caelestia shell mpris next"), { locked = true })
-hl.bind(key(mainMod, "ALT", "left"), exec("caelestia shell mpris previous"), { locked = true })
+hl.bind(key(mainMod, "ALT", "right"), exec("caelestia shell ipc mpris next"), { locked = true })
+hl.bind(key(mainMod, "ALT", "left"), exec("caelestia shell ipc mpris previous"), { locked = true })
 hl.bind(key(mainMod, "ALT", "Backspace"), exec(muteSink), { locked = true })
 hl.bind(key(mainMod, "ALT", "M"), exec(muteSource), { locked = true })
-hl.bind(key(mainMod, "ALT", "P"), exec("caelestia shell mpris playPause"), { locked = true })
-hl.bind(key(mainMod, "ALT", "O"), exec("caelestia shell audio cycleOutput"))
+hl.bind(key(mainMod, "ALT", "P"), exec("caelestia shell ipc mpris playPause"), { locked = true })
+hl.bind(key(mainMod, "ALT", "O"), exec("caelestia shell ipc audio cycleOutput"))
 hl.bind(key(mainMod, "ALT", "I"), exec(scripts .. "cycle-audio-source.sh"))
 
 -- Controle de brilho (Caelestia)
-hl.bind("XF86MonBrightnessUp", exec("caelestia shell brightness set +5%"), { repeating = true, locked = true })
-hl.bind("XF86MonBrightnessDown", exec("caelestia shell brightness set 5%-"), { repeating = true, locked = true })
+hl.bind("XF86MonBrightnessUp", exec("caelestia shell ipc brightness set +5%"), { repeating = true, locked = true })
+hl.bind("XF86MonBrightnessDown", exec("caelestia shell ipc brightness set 5%-"), { repeating = true, locked = true })
 
 -- Zoom do desktop / Lupa de tela (entre 1.0 e 3.0, passo 0.2)
 local function zoomBy(delta)

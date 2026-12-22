@@ -14,7 +14,7 @@ if [ "$IS_SET" = "true" ] && [ -n "$CURRENT_STR" ] && [ "$CURRENT_STR" != "[[EMP
     # Desativa o shader
     hyprctl eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1
     if command -v caelestia >/dev/null 2>&1; then
-        caelestia shell toaster info "Liquid Glass" "Efeito óptico desativado" "blur_off" >/dev/null 2>&1 || true
+        caelestia shell ipc toaster info "Liquid Glass" "Efeito óptico desativado" "blur_off" >/dev/null 2>&1 || true
     else
         notify-send -a "Liquid Glass" "Shader óptico desativado"
     fi
@@ -23,7 +23,7 @@ else
     if [ -f "$SHADER_PATH" ]; then
         hyprctl eval "hl.config({ decoration = { screen_shader = $(hypr_lua_quote "$SHADER_PATH") } })" >/dev/null 2>&1
         if command -v caelestia >/dev/null 2>&1; then
-            caelestia shell toaster success "Liquid Glass" "Aberração cromática e prisma ativados" "auto_awesome" >/dev/null 2>&1 || true
+            caelestia shell ipc toaster success "Liquid Glass" "Aberração cromática e prisma ativados" "auto_awesome" >/dev/null 2>&1 || true
         else
             notify-send -a "Liquid Glass" "Aberração cromática ativada"
         fi

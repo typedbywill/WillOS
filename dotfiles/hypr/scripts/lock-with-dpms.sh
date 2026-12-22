@@ -4,4 +4,4 @@
 # e o Caelestia restaura o áudio ao desbloquear.
 
 caelestia-lock-audio mute 2>/dev/null || true
-caelestia shell lock lock
+caelestia shell ipc lock lock
