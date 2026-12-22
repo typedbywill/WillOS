@@ -22,6 +22,9 @@ ShellRoot {
     IpcHandler {
         target: "keyboard"
 
+        // `willos-keyboard status` lê isto.
+        property bool shown: Kb.shown
+
         function toggle(): void {
             Kb.toggle();
         }

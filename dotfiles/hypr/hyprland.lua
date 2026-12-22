@@ -256,6 +256,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm app -s b -- ~/.config/hypr/scripts/touch-gestures.py")
     -- Cursor sempre visível com mouse conectado; some ao tocar só se não houver mouse
     hl.exec_cmd("uwsm app -s b -- ~/.config/hypr/scripts/pointer-presence.py")
+    -- Abre o teclado virtual sozinho ao tocar num campo de texto
+    hl.exec_cmd("uwsm app -s b -- willos-keyboard watch")
     -- Histórico de área de transferência (cliphist)
     hl.exec_cmd("uwsm app -s b -- wl-paste --watch cliphist store")
     hl.exec_cmd("uwsm app -s b -- wl-paste --type image --watch cliphist store")

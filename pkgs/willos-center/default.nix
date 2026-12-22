@@ -39,8 +39,9 @@ stdenvNoCC.mkDerivation {
     EOF
     chmod +x $out/bin/willos-center
 
-    # Teclado virtual: `willos-keyboard [toggle|open|close]`. Se ainda não estiver
-    # rodando, inicia o teclado em segundo plano e repete o comando.
+    # Teclado virtual: `willos-keyboard [toggle|open|close|status|watch]`. Se ainda
+    # não estiver rodando, inicia o teclado em segundo plano e repete o comando.
+    # `watch` fica observando os campos de texto e abre o teclado ao tocar neles.
     # WILLOS_KEYBOARD_CONFIG permite rodar a QML direto do checkout (desenvolvimento).
     cat > $out/bin/willos-keyboard <<EOF
     #!${stdenvNoCC.shell}
@@ -50,7 +51,12 @@ stdenvNoCC.mkDerivation {
         show) cmd=open ;;
         hide) cmd=close ;;
         toggle|open|close) ;;
-        *) echo "uso: willos-keyboard [toggle|open|close]" >&2; exit 2 ;;
+        status)
+            v=\$(qs -p "\$cfg/keyboard.qml" ipc prop get keyboard shown 2>/dev/null)
+            [ "\$v" = true ] && echo open || echo closed
+            exit 0 ;;
+        watch) exec python3 -I "\$cfg/keyboard/ime-watch.py" ;;
+        *) echo "uso: willos-keyboard [toggle|open|close|status|watch]" >&2; exit 2 ;;
     esac
     mkdir -p "\''${XDG_STATE_HOME:-\$HOME/.local/state}/willos"
     call() { qs -p "\$cfg/keyboard.qml" ipc call keyboard "\$cmd" >/dev/null 2>&1; }

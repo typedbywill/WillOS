@@ -95,6 +95,16 @@ ColumnLayout {
 
     Row2 {
         Layout.fillWidth: true
+        RowLabel { Layout.fillWidth: true; title: "Abrir ao tocar num campo"; hint: "Só com toque; fecha ao sair do campo" }
+        Toggle {
+            Layout.alignment: Qt.AlignRight
+            checked: KbSettings.autoShow
+            onToggled: v => KbSettings.autoShow = v
+        }
+    }
+
+    Row2 {
+        Layout.fillWidth: true
         RowLabel { Layout.fillWidth: true; title: "Linha de números" }
         Toggle {
             Layout.alignment: Qt.AlignRight

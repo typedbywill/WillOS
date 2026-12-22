@@ -21,6 +21,8 @@ Singleton {
     property alias extraKeys: adapter.extraKeys
     // Lembrar onde o teclado foi deixado; desligado, abre sempre no centro.
     property alias rememberPosition: adapter.rememberPosition
+    // Abrir sozinho ao tocar num campo de texto (e fechar ao sair dele).
+    property alias autoShow: adapter.autoShow
     // Posição lembrada, como fração do espaço livre da tela (0 a 1).
     property alias posX: adapter.posX
     property alias posY: adapter.posY
@@ -41,6 +43,7 @@ Singleton {
             property bool numberRow: false
             property bool extraKeys: false
             property bool rememberPosition: true
+            property bool autoShow: true
             property real posX: 0.5
             property real posY: 0.5
         }
