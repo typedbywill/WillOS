@@ -291,6 +291,8 @@ hl.bind(key(mainMod, "K"), exec(scripts .. [[toggle-special.sh passwords 'better
 hl.bind(key(mainMod, "SHIFT", "K"), exec("willos-keyboard toggle"))  -- teclado virtual
 local pendingClose = {}
 local closeWorkspace = "special:willos-pending-close"
+local closeDelay = 10000  -- ms em que META+A ainda desfaz o fechamento
+local closeGrace = 2000   -- ms para o app fechar antes de a janela reaparecer
 
 local function restorePending(entry)
     local window = entry.window
@@ -305,6 +307,26 @@ local function restorePending(entry)
     return result.ok
 end
 
+local function pendingIndex(selector)
+    for index, entry in ipairs(pendingClose) do
+        if entry.selector == selector then return index end
+    end
+end
+
+-- O app não fechou (ex.: "salvar alterações?"): devolve a janela e os diálogos
+-- que ele tenha aberto no workspace oculto para que fiquem acessíveis.
+local function revealUnclosed(entry)
+    restorePending(entry)
+    for _, window in ipairs(hl.get_windows({ workspace = closeWorkspace })) do
+        local selector = "address:" .. window.address
+        if window.pid == entry.pid and not pendingIndex(selector) then
+            hl.dispatch(hl.dsp.window.move({
+                window = selector, workspace = entry.workspace, follow = false,
+            }))
+        end
+    end
+end
+
 local function deferClose()
     local window = hl.get_active_window()
     if not window or window.workspace.name == closeWorkspace then return end
@@ -315,6 +337,7 @@ local function deferClose()
         workspace = window.workspace.special and window.workspace.name
             or (window.workspace.id > 0 and tostring(window.workspace.id) or "name:" .. window.workspace.name),
         pinned = window.pinned,
+        pid = window.pid,
     }
     if entry.pinned then
         hl.dispatch(hl.dsp.window.pin({ window = entry.selector, action = "unset" }))
@@ -331,17 +354,17 @@ local function deferClose()
 
     pendingClose[#pendingClose + 1] = entry
     hl.timer(function()
-        for index, pending in ipairs(pendingClose) do
-            if pending == entry then
-                table.remove(pendingClose, index)
-                -- Devolve ao workspace original para que eventuais diálogos fiquem acessíveis.
-                if restorePending(entry) then
-                    hl.dispatch(hl.dsp.window.close({ window = entry.selector }))
-                end
-                break
-            end
-        end
-    end, { timeout = 10000, type = "oneshot" })
+        if pendingClose[pendingIndex(entry.selector)] ~= entry then return end  -- desfeito com META+A
+
+        -- Fecha ainda oculta: trazê-la de volta antes faria a janela piscar na tela.
+        hl.dispatch(hl.dsp.window.close({ window = entry.selector }))
+        hl.timer(function()
+            local index = pendingIndex(entry.selector)
+            if pendingClose[index] ~= entry then return end
+            table.remove(pendingClose, index)
+            revealUnclosed(entry)
+        end, { timeout = closeGrace, type = "oneshot" })
+    end, { timeout = closeDelay, type = "oneshot" })
 end
 
 local function undoClose()

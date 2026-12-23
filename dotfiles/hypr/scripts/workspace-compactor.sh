@@ -11,6 +11,9 @@ readonly WS_PER_MONITOR=10
 readonly EVENT_SOCKET="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 readonly LOCK_FILE="$XDG_RUNTIME_DIR/hypr-workspace-compactor.lock"
 readonly PENDING_CLOSE_WORKSPACE="special:willos-pending-close"
+readonly SCRIPT_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/scripts/workspace-compactor.sh"
+LOADED_SCRIPT=$(readlink -f "$SCRIPT_PATH")
+readonly LOADED_SCRIPT
 
 declare -A WINDOW_WORKSPACES=()
 
@@ -180,6 +183,16 @@ handle_event() {
     esac
 }
 
+# Um rebuild troca os atalhos na hora (o Hyprland recarrega a config), mas este
+# processo continuaria com o codigo antigo ate o proximo login.
+restart_if_updated() {
+    [[ -x "$SCRIPT_PATH" && ! "$SCRIPT_PATH" -ef "$LOADED_SCRIPT" ]] || return 0
+
+    kill "$EVENT_READER_PID" 2>/dev/null
+    exec 8<&- 9>&-
+    exec "$SCRIPT_PATH"
+}
+
 main() {
     local event
 
@@ -192,9 +205,14 @@ main() {
 
     seed_window_map
 
-    while IFS= read -r event; do
+    # O socat nao herda a trava (9>&-) para nao segura-la durante um reinicio.
+    exec 8< <(exec socat -U - UNIX-CONNECT:"$EVENT_SOCKET" 9>&-)
+    EVENT_READER_PID=$!
+
+    while IFS= read -r event <&8; do
         handle_event "$event"
-    done < <(socat -U - UNIX-CONNECT:"$EVENT_SOCKET")
+        restart_if_updated
+    done
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

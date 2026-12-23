@@ -1,0 +1,44 @@
+{
+  "name": "caelestia-dynamic-theme",
+  "displayName": "Caelestia Dynamic Theme",
+  "description": "Cores do VS Code sincronizadas ao vivo com o Caelestia Shell.",
+  "version": "0.1.0",
+  "publisher": "willos",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Themes"],
+  "extensionKind": ["ui"],
+  "main": "./src/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "themes": [
+      { "id": "Caelestia Dark", "label": "Caelestia Dark", "uiTheme": "vs-dark", "path": "./themes/caelestia-dark.json", "_watch": true },
+      { "id": "Caelestia Light", "label": "Caelestia Light", "uiTheme": "vs", "path": "./themes/caelestia-light.json", "_watch": true }
+    ],
+    "commands": [
+      { "command": "caelestia.activate", "title": "Ativar tema dinâmico", "category": "Caelestia" },
+      { "command": "caelestia.reload", "title": "Recarregar cores", "category": "Caelestia" }
+    ],
+    "configuration": {
+      "title": "Caelestia",
+      "properties": {
+        "caelestia.schemePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Caminho do `scheme.json`. Vazio usa `$XDG_STATE_HOME/caelestia/scheme.json` (ou `~/.local/state/...`)."
+        },
+        "caelestia.followMode": {
+          "type": "boolean",
+          "default": true,
+          "description": "Trocar entre Caelestia Dark e Light quando o modo do Caelestia mudar. Só age se um dos dois já for o tema ativo."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/theme.test.js",
+    "package": "node scripts/seed.js && python3 scripts/package.py"
+  }
+}

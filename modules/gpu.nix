@@ -103,6 +103,10 @@ in
         LIBVA_DRIVER_NAME = "nvidia";
         __GLX_VENDOR_LIBRARY_NAME = "nvidia";
         NVD_BACKEND = "direct";
+        # O Qt Multimedia decodifica por NVDEC/CUDA em vez de VA-API: no nvidia-vaapi-driver o
+        # vaSyncSurface pode esperar para sempre e congelar o app inteiro (ex.: o Caelestia com
+        # wallpaper em vídeo). https://github.com/elFarto/nvidia-vaapi-driver/issues/468
+        QT_FFMPEG_DECODING_HW_DEVICE_TYPES = "cuda";
       };
     })
 
