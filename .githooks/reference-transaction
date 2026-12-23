@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# O WillOS só tem a branch main: recusa criar ou mover qualquer outra. Apagar é permitido.
+[ "$1" = prepared ] || exit 0
+while read -r _ new ref; do
+    case "$ref" in
+        refs/heads/main) ;;
+        refs/heads/*)
+            [[ "$new" =~ ^0+$ ]] && continue
+            echo "✖ WillOS: só existe a branch main. '${ref#refs/heads/}' foi recusada (veja o AGENTS.md)." >&2
+            exit 1
+            ;;
+    esac
+done
+exit 0

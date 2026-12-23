@@ -989,6 +989,14 @@ main() {
         branch="main"
     fi
 
+    # O WillOS só tem a branch main (regra no AGENTS.md)
+    git -C "$REPO_DIR" config core.hooksPath .githooks 2>/dev/null || true
+    if [ "$branch" != "main" ]; then
+        echo "✖ O WillOS só usa a branch main, e o repositório está em '$branch'." >&2
+        echo "  Leve as mudanças para a main (git switch main) e rode de novo." >&2
+        exit 1
+    fi
+
     # Captura a geração atual antes do rebuild
     local old_profile_link
     old_profile_link=$(readlink -f /nix/var/nix/profiles/system 2>/dev/null || echo "")

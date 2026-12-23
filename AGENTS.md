@@ -5,6 +5,18 @@ Ele é compartilhado e sincronizado entre múltiplos computadores (incluindo lap
 
 ---
 
+## ⛔ REGRA DE GIT: TUDO FICA NA `main`
+
+Este repositório tem **uma única branch: `main`**. Vale para pessoas, agentes e scripts, sem exceção.
+
+- **PROIBIDO**: criar, usar ou enviar qualquer outra branch (`fix/*`, `feat/*`, branch de worktree, branch de PR etc.).
+- **COMO FAZER**: commit direto na `main` e push para `origin/main`. Se uma ferramenta ou fluxo pedir uma branch nova, não crie: trabalhe na `main`.
+- **PROIBIDO**: contornar o bloqueio (`--no-verify`, mudar `core.hooksPath`, editar `.githooks/`).
+
+O bloqueio está em [`.githooks/`](.githooks), e o [`scripts/rebuild.sh`](scripts/rebuild.sh) o ativa e se recusa a rodar fora da `main`. Num clone novo, ative antes do primeiro rebuild com `git config core.hooksPath .githooks`.
+
+---
+
 ## ⛔ REGRA FUNDAMENTAL: NUNCA COLOQUE CONFIGURAÇÕES LOCAIS NA BASE PÚBLICA
 
 Nenhuma configuração particular de hardware, identidade pessoal, caminhos locais ou preferências específicas de máquina deve ser colocada em arquivos rastreados pelo Git (`dotfiles/`, `configuration.nix`, `home.nix`, `modules/`, etc.).

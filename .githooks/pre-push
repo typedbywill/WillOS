@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# O WillOS só tem a branch main: recusa enviar qualquer outra. Apagar no remoto é permitido.
+while read -r _ local_oid remote_ref _; do
+    case "$remote_ref" in
+        refs/heads/main) ;;
+        refs/heads/*)
+            [[ "$local_oid" =~ ^0+$ ]] && continue
+            echo "✖ WillOS: só a main vai para o remoto. '${remote_ref#refs/heads/}' foi recusada (veja o AGENTS.md)." >&2
+            exit 1
+            ;;
+    esac
+done
+exit 0
