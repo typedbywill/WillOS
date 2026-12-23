@@ -116,18 +116,19 @@ fi
 current_revision=$(user_git rev-parse HEAD)
 assert_private_local_files
 
-release_pin="$REPO_DIR/.betterkeepass-release.json"
 if [ -x "$REPO_DIR/scripts/check-app-updates.sh" ]; then
     as_repo_user env WILLOS_REPO="$REPO_DIR" \
-        bash "$REPO_DIR/scripts/check-app-updates.sh" --betterkeepass-only || \
-        log "falha ao consultar release do BetterKeePass"
+        bash "$REPO_DIR/scripts/check-app-updates.sh" --automatic-only || \
+        log "falha ao consultar releases dos aplicativos"
 fi
 
 build_revision="$current_revision"
-if [ -f "$release_pin" ]; then
-    release_hash=$(sha256sum < "$release_pin")
-    build_revision="$current_revision:${release_hash%% *}"
-fi
+for release_pin in "$REPO_DIR"/.{betterkeepass,caeluna-desktop}-release.json; do
+    if [ -f "$release_pin" ]; then
+        release_hash=$(sha256sum < "$release_pin")
+        build_revision="$build_revision:${release_hash%% *}"
+    fi
+done
 
 # Na primeira execucao, o checkout atual foi necessariamente aplicado pelo
 # rebuild que instalou este timer. Uma release local pode exigir outro rebuild.

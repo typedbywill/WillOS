@@ -179,6 +179,11 @@ e no timer de sincronização. O checker fixa localmente a versão e os hashes
 SHA-256 do desktop e da CLI para Linux amd64. O Nix verifica os dois arquivos
 ao montar o pacote. `rebuild --info` apenas consulta e exibe o resultado.
 
+O Caeluna Desktop vem instalado por padrão no WillOS. O rebuild e o timer de
+sincronização consultam o manifesto SHA-256 de caeluna.org e selecionam
+automaticamente a versão mais recente do AppImage Linux amd64. O Nix verifica
+o SHA-256 do arquivo ao montar o pacote.
+
 O wacli oferece quatro escolhas no terminal após a confirmação do rebuild.
 Pode-se atualizar, pular, dispensar essa versão ou ignorar o app. Ao atualizar,
 o checker valida o asset Linux amd64 e atualiza o pin em `pkgs/wacli.nix`.

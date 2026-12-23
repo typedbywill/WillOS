@@ -66,8 +66,12 @@
       let path = resolveLocalFile ".betterkeepass-release.json";
       in if path != null then builtins.fromJSON (builtins.readFile path) else {};
 
+    caelunaDesktopRelease =
+      let path = resolveLocalFile ".caeluna-desktop-release.json";
+      in if path != null then builtins.fromJSON (builtins.readFile path) else {};
+
     mkWillOS = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit inputs willosCenterSettings betterKeePassRelease; };
+      specialArgs = { inherit inputs willosCenterSettings betterKeePassRelease caelunaDesktopRelease; };
       modules = [
         ./configuration.nix
         (resolveLocalModule "hardware-configuration.nix")

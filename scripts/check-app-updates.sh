@@ -8,11 +8,13 @@ STATE_FILE="$STATE_DIR/app-update-checker.json"
 REPORT_ONLY=false
 NON_INTERACTIVE=false
 BETTERKEEPASS_ONLY=false
+AUTOMATIC_ONLY=false
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --report-only) REPORT_ONLY=true ;;
         --non-interactive) NON_INTERACTIVE=true ;;
+        --automatic-only) AUTOMATIC_ONLY=true ;;
         --betterkeepass-only) BETTERKEEPASS_ONLY=true ;;
         --apply) ;;
     esac
@@ -107,8 +109,65 @@ check_betterkeepass() (
     echo "   BetterKeePass $latest_version selecionado para o rebuild."
 ) 9< "$REPO_DIR"
 
+check_caeluna_desktop() (
+    local recipe="$REPO_DIR/pkgs/caeluna-desktop.nix"
+    local pin="$REPO_DIR/.caeluna-desktop-release.json"
+    local checksums latest_version="" latest_hash=""
+    local current_version hash asset version tmp
+    local asset_pattern='^Caeluna-Desktop_([0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9})_amd64[.]AppImage$'
+
+    if ! checksums="$(curl --fail --silent --show-error --location --max-time 8 \
+        "https://caeluna.org/downloads/SHA256SUMS" 2>/dev/null)"; then
+        echo "ℹ️  Não foi possível consultar a release do Caeluna Desktop."
+        return 0
+    fi
+
+    while read -r hash asset; do
+        asset="${asset#\*}"
+        [[ "$hash" =~ ^[0-9a-fA-F]{64}$ && "$asset" =~ $asset_pattern ]] || continue
+        version="${BASH_REMATCH[1]}"
+        if [ -z "$latest_version" ] || version_gt "$version" "$latest_version"; then
+            latest_version="$version"
+            latest_hash="${hash,,}"
+        fi
+    done <<< "$checksums"
+    if [ -z "$latest_version" ]; then
+        echo "ℹ️  O Caeluna Desktop não publicou um AppImage Linux amd64 com SHA-256 válido."
+        return 0
+    fi
+
+    if [ "$REPORT_ONLY" = false ]; then
+        flock -x 9 || return 1
+    fi
+    current_version="$(sed -n 's/^[[:space:]]*version = release.version or "\([0-9.]*\)";$/\1/p' "$recipe")"
+    if [ -f "$pin" ]; then
+        current_version="$(jq -er '.version' "$pin")" || return 1
+    fi
+    [[ "$current_version" =~ ^[0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9}$ ]] || return 1
+    if ! version_gt "$latest_version" "$current_version"; then
+        [ "$REPORT_ONLY" = false ] || echo "✓ Caeluna Desktop está atualizado ($current_version)."
+        return 0
+    fi
+
+    echo "⬆️  Atualização disponível: Caeluna Desktop $current_version → $latest_version"
+    if [ "$REPORT_ONLY" = true ]; then
+        return 0
+    fi
+
+    tmp="$(mktemp "$REPO_DIR/.caeluna-desktop-release.XXXXXX")" || return 1
+    trap 'rm -f -- "$tmp"' EXIT
+    jq -n --arg version "$latest_version" --arg sha256 "$latest_hash" \
+        '{version: $version, sha256: $sha256}' > "$tmp" && mv -f -- "$tmp" "$pin" || return 1
+    echo "   Caeluna Desktop $latest_version selecionado para o rebuild."
+) 9< "$REPO_DIR"
+
 check_betterkeepass || echo "ℹ️  Não foi possível atualizar os metadados locais do BetterKeePass."
 if [ "$BETTERKEEPASS_ONLY" = true ]; then
+    exit 0
+fi
+
+check_caeluna_desktop || echo "ℹ️  Não foi possível atualizar os metadados locais do Caeluna Desktop."
+if [ "$AUTOMATIC_ONLY" = true ]; then
     exit 0
 fi
 

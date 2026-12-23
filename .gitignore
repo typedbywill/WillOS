@@ -13,6 +13,7 @@ local-config.nix
 willos-center.json
 willos-center.json.bak
 .betterkeepass-release.*
+.caeluna-desktop-release.*
 
 # Bytecode gerado ao testar scripts Python localmente
 __pycache__/
